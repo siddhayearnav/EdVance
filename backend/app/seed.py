@@ -97,7 +97,7 @@ QC_TOLERANCES = dict(code="qc_tolerances", name="Cross-validation tolerances", s
 
 
 def _password(env: str, generated: dict) -> str:
-    v = os.environ.get(env)
+    v = os.environ.get(env) or generated.get(env)
     if v:
         return v
     v = secrets.token_urlsafe(12) + "9a"

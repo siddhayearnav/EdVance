@@ -1,0 +1,83 @@
+# EDVANCE local stack: PostgreSQL, Redis, FastAPI API, Celery OCR/QC worker(s), Next.js frontend.
+#   cp .env.example .env   # then set SECRET_KEY, POSTGRES_PASSWORD, seed passwords
+#   docker compose up --build
+#   docker compose up --scale worker=3   # scale OCR workers horizontally
+name: edvance
+
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-edvance}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-edvance}
+  REDIS_URL: redis://redis:6379/0
+  QC_EXECUTION_MODE: celery
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+  STORAGE_LOCAL_ROOT: /data/private
+  STORAGE_ENCRYPTION_KEY: ${STORAGE_ENCRYPTION_KEY:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+  OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+  CORS_ORIGINS: '["http://localhost:3000"]'
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-edvance}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-edvance}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edvance}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # One-shot: apply migrations and seed reference data + demo staff accounts.
+  migrate:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_MANAGER_PASSWORD: ${SEED_MANAGER_PASSWORD:-}
+    command: sh -c "alembic upgrade head && python -m app.seed"
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: ./backend
+    environment: *backend-env
+    volumes: [documents:/data/private]
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: ./backend
+    environment: *backend-env
+    volumes: [documents:/data/private]
+    command: celery -A workers.celery_app worker -Q qc --concurrency=2 --loglevel=info
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  web:
+    build:
+      context: ./frontend
+      args: { BACKEND_URL: "http://api:8000" }
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  documents:

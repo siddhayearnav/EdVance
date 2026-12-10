@@ -122,7 +122,9 @@ def _stream(db: Session, user: User, doc: Document, version: DocumentVersion, re
             "Content-Disposition": f'{disposition}; filename="{version.original_filename}"',
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+            # Chrome refuses to render PDFs inside a CSP sandbox, so PDFs get a strict policy without it.
+            "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+            + ("" if version.mime_type == "application/pdf" else "; sandbox"),
         },
     )
 
