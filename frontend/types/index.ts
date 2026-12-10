@@ -320,3 +320,14 @@ export interface Institution {
   is_recognized: boolean;
   courses: { id: string; name: string; level: string; duration_months: number }[];
 }
+
+export interface ManagerRow {
+  id: string; employee_code: string; branch: string | null; max_active_assignments: number; can_record_decisions: boolean; is_available: boolean;
+  user_id: string; full_name: string; email: string; is_active: boolean; active_assignments: number;
+}
+
+export interface LoanProductAdmin {
+  id: string; code: string; name: string; description: string | null; min_amount: number; max_amount: number; interest_rate: number;
+  max_tenure_months: number; moratorium_months: number; collateral_threshold: number | null; study_location: "domestic" | "abroad" | "any";
+  is_active: boolean; created_at: string; updated_at: string;
+}
