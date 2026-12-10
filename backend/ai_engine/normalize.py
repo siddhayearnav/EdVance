@@ -39,6 +39,12 @@ def name_similarity(a: str | None, b: str | None) -> float:
         return out
 
     ta2, tb2 = expand(ta, tb), expand(tb, ta)
+    sa, sb = set(ta2), set(tb2)
+    if sa == sb:
+        return 1.0
+    short, long_ = (sa, sb) if len(sa) <= len(sb) else (sb, sa)
+    if len(short) >= 2 and short <= long_:
+        return 0.97  # same name with an extra middle name / surname part
     token_set = fuzz.token_set_ratio(" ".join(ta2), " ".join(tb2)) / 100
     token_sort = fuzz.token_sort_ratio(" ".join(ta2), " ".join(tb2)) / 100
     # token_set rewards a full subset match (missing middle name); weight it slightly lower
