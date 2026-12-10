@@ -20,3 +20,4 @@ pymupdf==2.2
 pillow==13.0.0
 RapidFuzz==3.14.7
 python-dateutil==2.9.0.post0
+httpx==0.29.0  # used by scripts/seed_demo.py
