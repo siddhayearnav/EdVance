@@ -1,0 +1,165 @@
+import re
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.audit.service import record_audit
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.deps import get_current_session, get_current_user
+from app.core.errors import Conflict, Unauthorized
+from app.core.security import create_session_token, hash_password, verify_password
+from app.models import LoanManager, Role, Student, User, UserSession
+from app.models.enums import RoleName
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def validate_password_strength(v: str) -> str:
+    if len(v) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
+        raise ValueError("Password must contain letters and numbers")
+    return v
+
+
+class RegisterIn(BaseModel):
+    email: EmailStr
+    password: str = Field(max_length=128)
+    full_name: str = Field(min_length=2, max_length=200)
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9 \-]{7,20}$")
+
+    _pw = field_validator("password")(validate_password_strength)
+
+    @field_validator("full_name")
+    @classmethod
+    def clean_name(cls, v: str) -> str:
+        return " ".join(v.split())
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(max_length=128)
+
+
+class UserOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    full_name: str
+    phone: str | None
+    role: str
+    is_active: bool
+    student_id: uuid.UUID | None = None
+    manager_id: uuid.UUID | None = None
+    can_record_decisions: bool = False
+
+
+def serialize_user(db: Session, user: User) -> UserOut:
+    out = UserOut(id=user.id, email=user.email, full_name=user.full_name, phone=user.phone, role=user.role_name, is_active=user.is_active)
+    if user.role_name == RoleName.STUDENT:
+        s = db.scalar(select(Student).where(Student.user_id == user.id))
+        out.student_id = s.id if s else None
+    elif user.role_name == RoleName.LOAN_MANAGER:
+        m = db.scalar(select(LoanManager).where(LoanManager.user_id == user.id))
+        if m:
+            out.manager_id, out.can_record_decisions = m.id, m.can_record_decisions
+    return out
+
+
+def _start_session(db: Session, user: User, request: Request, response: Response) -> None:
+    settings = get_settings()
+    session = UserSession(
+        user_id=user.id,
+        created_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc),
+        user_agent=(request.headers.get("user-agent") or "")[:255],
+        ip_address=request.client.host if request.client else None,
+    )
+    db.add(session)
+    db.flush()
+    token, expires = create_session_token(user.id, session.id, user.role_name)
+    session.expires_at = expires
+    user.last_login_at = datetime.now(timezone.utc)
+    response.set_cookie(
+        settings.session_cookie_name,
+        token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        max_age=settings.access_token_expire_minutes * 60,
+        path="/",
+    )
+
+
+@router.post("/register", response_model=UserOut, status_code=201)
+def register(body: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    email = body.email.lower()
+    if db.scalar(select(User.id).where(func.lower(User.email) == email)):
+        raise Conflict("An account with this email already exists")
+    role = db.scalar(select(Role).where(Role.name == RoleName.STUDENT.value))
+    user = User(email=email, password_hash=hash_password(body.password), full_name=body.full_name, phone=body.phone, role_id=role.id)
+    db.add(user)
+    db.flush()
+    db.add(Student(user_id=user.id))
+    db.flush()
+    db.refresh(user)
+    _start_session(db, user, request, response)
+    record_audit(db, actor=user, action="auth.register", entity_type="user", entity_id=user.id, request=request)
+    db.commit()
+    return serialize_user(db, user)
+
+
+@router.post("/login", response_model=UserOut)
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
+    if user is None or not verify_password(body.password, user.password_hash):
+        record_audit(db, actor=None, action="auth.login_failed", entity_type="user", details={"email": body.email.lower()}, request=request)
+        db.commit()
+        raise Unauthorized("Incorrect email or password")
+    if not user.is_active:
+        raise Unauthorized("This account has been deactivated")
+    _start_session(db, user, request, response)
+    record_audit(db, actor=user, action="auth.login", entity_type="user", entity_id=user.id, request=request)
+    db.commit()
+    return serialize_user(db, user)
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, response: Response, ctx=Depends(get_current_session), db: Session = Depends(get_db)):
+    user, session = ctx
+    session = db.merge(session)
+    session.revoked_at = datetime.now(timezone.utc)
+    record_audit(db, actor=user, action="auth.logout", entity_type="user", entity_id=user.id, request=request)
+    db.commit()
+    response.delete_cookie(get_settings().session_cookie_name, path="/")
+    response.status_code = 204
+    return response
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return serialize_user(db, user)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str = Field(max_length=128)
+    _pw = field_validator("new_password")(validate_password_strength)
+
+
+@router.post("/change-password", status_code=204)
+def change_password(body: ChangePasswordIn, request: Request, ctx=Depends(get_current_session), db: Session = Depends(get_db)):
+    user, current = ctx
+    if not verify_password(body.current_password, user.password_hash):
+        raise Unauthorized("Current password is incorrect")
+    user.password_hash = hash_password(body.new_password)
+    # revoke all other sessions
+    for s in db.scalars(select(UserSession).where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None), UserSession.id != current.id)):
+        s.revoked_at = datetime.now(timezone.utc)
+    record_audit(db, actor=user, action="auth.password_changed", entity_type="user", entity_id=user.id, request=request)
+    db.commit()
+    return Response(status_code=204)
