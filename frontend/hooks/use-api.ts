@@ -8,6 +8,9 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(!!path);
   const seq = useRef(0);
+  // Callers pass extra values that should trigger a reload; fold them into one stable key so the
+  // dependency list stays a literal array.
+  const depsKey = JSON.stringify(deps);
 
   const load = useCallback(async () => {
     if (!path) return;
@@ -24,11 +27,13 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
     } finally {
       if (id === seq.current) setLoading(false);
     }
+    // depsKey is intentionally a dependency: it re-creates load (and so reloads) when deps change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ...deps]);
+  }, [path, depsKey]);
 
   useEffect(() => {
-    load();
+    // Start loading from a microtask so state is never set synchronously inside the effect body.
+    queueMicrotask(load);
   }, [load]);
 
   return { data, error, loading, reload: load, setData };

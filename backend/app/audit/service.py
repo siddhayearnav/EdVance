@@ -26,9 +26,10 @@ def record_audit(
     details: dict | None = None,
     request: Request | None = None,
 ) -> AuditLog:
-    ip = None
-    if request is not None and request.client is not None:
-        ip = request.headers.get("x-forwarded-for", request.client.host).split(",")[0].strip()
+    # Never read X-Forwarded-For here: clients can set it to anything. request.client is the peer
+    # address as resolved by uvicorn --proxy-headers, which honours forwarded headers only from the
+    # proxies listed in FORWARDED_ALLOW_IPS (see docker-compose.yml).
+    ip = request.client.host if request is not None and request.client is not None else None
     log = AuditLog(
         actor_id=actor.id if actor else None,
         actor_role=actor.role_name if actor else "system",

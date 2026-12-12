@@ -10,9 +10,9 @@ from __future__ import annotations
 import logging
 import traceback
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from ai_engine.pipeline import assess_application, process_document
@@ -20,6 +20,7 @@ from ai_engine.types import DocumentData, ExtractedField
 from app.applications.workflow import transition
 from app.audit.service import record_audit
 from app.core.config import get_settings
+from app.core.errors import Conflict
 from app.core.database import SessionLocal
 from app.core.storage import get_storage
 from app.models import (
@@ -50,7 +51,9 @@ def _now() -> datetime:
 
 
 def enqueue_quality_check(db: Session, application_id: uuid.UUID, *, triggered_by: User | None, reason: str, force_document_ids: list[str] | None = None) -> QualityCheckReport:
-    app = db.get(Application, application_id)
+    # Row lock: concurrent enqueues for one application are serialised; the loser then fails the
+    # SUBMITTED/PROCESSING transition cleanly instead of racing on run_number or the status.
+    app = db.get(Application, application_id, with_for_update=True, populate_existing=True)
     run_number = (db.scalar(select(func.max(QualityCheckReport.run_number)).where(QualityCheckReport.application_id == app.id)) or 0) + 1
     db.execute(update(QualityCheckReport).where(QualityCheckReport.application_id == app.id).values(is_current=False))
     report = QualityCheckReport(application_id=app.id, run_number=run_number, status=QCStatus.PROCESSING.value, is_current=True,
@@ -79,10 +82,48 @@ def enqueue_quality_check(db: Session, application_id: uuid.UUID, *, triggered_b
     return db.get(QualityCheckReport, report.id)
 
 
+# ------------------------------------------------------------------ stuck-run recovery
+
+
+def recover_stale_run(db: Session, app: Application) -> None:
+    """Release an application stuck in PROCESSING after its worker died or hit the hard time limit.
+
+    A run counts as stale once it has been queued/running longer than QC_STALE_AFTER_MINUTES. The
+    stale report is failed (application -> MANUAL_REVIEW, never PASS) so QC can be started again.
+    Raises Conflict if the current run is still within its time window.
+    """
+    if app.status != ApplicationStatus.PROCESSING.value:
+        return
+    settings = get_settings()
+    report = db.scalar(select(QualityCheckReport).where(QualityCheckReport.application_id == app.id, QualityCheckReport.is_current.is_(True)))
+    if report is not None and report.status == QCStatus.PROCESSING.value:
+        since = report.started_at or report.queued_at
+        if since is not None and _now() - since < timedelta(minutes=settings.qc_stale_after_minutes):
+            raise Conflict("A quality check is still running for this application. Try again once it finishes.")
+        db.commit()  # release any row locks held by this session before the separate failure session
+        _fail_report(str(report.id), "Processing did not finish (worker stopped or exceeded the time limit); marked stale and released.")
+    else:
+        # PROCESSING without a running report: just route it to manual review
+        transition(db, app, ApplicationStatus.MANUAL_REVIEW, actor=None, reason="Stale processing state released")
+        app.qc_status = QCStatus.REVIEW.value
+        db.commit()
+    db.expire_all()
+
+
 # ------------------------------------------------------------------ worker entry point
 
 
+ASSIGNMENT_LOCK_KEY = 7_261_001  # pg advisory lock id for manager workload changes
+
+
+def lock_assignments(db: Session) -> None:
+    """Serialise assignment changes (held until commit) so concurrent workers or requests cannot
+    both see spare capacity and push a manager past max_active_assignments."""
+    db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": ASSIGNMENT_LOCK_KEY})
+
+
 def _assign_manager(db: Session, app: Application) -> None:
+    lock_assignments(db)
     if db.scalar(select(ApplicationAssignment.id).where(ApplicationAssignment.application_id == app.id, ApplicationAssignment.is_active.is_(True))):
         return
     load = (
@@ -212,9 +253,9 @@ def _external_duplicates(db: Session, app: Application, docs: list[tuple[Documen
 
 def _fail_report(report_id: str, error: str) -> None:
     with SessionLocal() as db:
-        report = db.get(QualityCheckReport, uuid.UUID(report_id))
-        if report is None:
-            return
+        report = db.get(QualityCheckReport, uuid.UUID(report_id), with_for_update=True)
+        if report is None or not report.is_current or report.status != QCStatus.PROCESSING.value:
+            return  # superseded by a newer run or already finalised: never touch the application
         app = db.get(Application, report.application_id)
         report.status = QCStatus.REVIEW.value  # never PASS on failure
         report.pipeline_complete = False
@@ -247,6 +288,10 @@ def _run(report_id: str, force: set[str]) -> str:
     storage = get_storage()
     with SessionLocal() as db:
         report = db.get(QualityCheckReport, uuid.UUID(report_id))
+        if report is None or not report.is_current or report.status != QCStatus.PROCESSING.value:
+            # superseded, or already released as stale: a late or re-delivered job must not touch the application
+            log.warning("Skipping QC run %s: report is no longer current/processing", report_id)
+            return report.status if report else QCStatus.REVIEW.value
         app = db.get(Application, report.application_id)
         report.started_at = _now()
         stage = dict(report.stage_status or {})

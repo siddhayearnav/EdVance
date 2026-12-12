@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus, Save, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,8 +49,9 @@ export default function ApplicationForm() {
   const [coapps, setCoapps] = useState<Str<CoApplicant>[]>([]);
   const [initialised, setInitialised] = useState(false);
 
-  useEffect(() => {
-    if (!app || initialised) return;
+  // Seed the form once from the loaded application. Done during render (guarded by `initialised`)
+  // rather than in an effect, per https://react.dev/learn/you-might-not-need-an-effect.
+  if (app && !initialised) {
     setStep(Math.min(Math.max(app.current_step, 1), 7));
     setPersonal({
       applicant_name: s(app.applicant_name), applicant_dob: s(app.applicant_dob), applicant_gender: s(app.applicant_gender), applicant_phone: s(app.applicant_phone),
@@ -73,7 +74,7 @@ export default function ApplicationForm() {
     setAcademics(app.academic_records.length ? app.academic_records.map((r) => Object.fromEntries(Object.entries(emptyAcademic()).map(([k]) => [k, s((r as unknown as Record<string, unknown>)[k])])) as Str<AcademicRecord>) : [emptyAcademic()]);
     setCoapps(app.co_applicants.length ? app.co_applicants.map((c) => Object.fromEntries(Object.entries(emptyCo()).map(([k]) => [k, s((c as unknown as Record<string, unknown>)[k])])) as Str<CoApplicant>) : [emptyCo()]);
     setInitialised(true);
-  }, [app, initialised]);
+  }
 
   const editable = app && (app.status === "DRAFT" || app.status === "INCOMPLETE");
   const selectedInst = useMemo(() => institutions.data?.find((i) => i.id === course.institution_id), [institutions.data, course.institution_id]);

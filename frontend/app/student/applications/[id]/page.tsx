@@ -1,17 +1,23 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback } from "react";
-import { CheckCircle2, Circle, Loader2, Pencil, XCircle } from "lucide-react";
+import { useCallback, useState } from "react";
+import { CheckCircle2, Circle, Loader2, Pencil, Undo2, XCircle } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/misc";
 import { KeyValue, LoadingBlock, PageHeader } from "@/components/common";
 import { AppStatusBadge, QCBadge } from "@/components/status";
 import { DocumentManager } from "@/components/student/document-manager";
+import { ReasonDialog } from "@/components/manager/reason-dialog";
 import { useApi, usePolling } from "@/hooks/use-api";
+import { api } from "@/lib/api";
 import { cn, datetime, money } from "@/lib/utils";
 import type { Application, QCReport } from "@/types";
+
+// Mirrors STUDENT_WITHDRAWABLE in backend/app/applications/workflow.py
+const WITHDRAWABLE = ["DRAFT", "SUBMITTED", "INCOMPLETE", "MANUAL_REVIEW", "QC_CLEARED", "ELIGIBILITY_ASSESSED"];
 
 const JOURNEY = [
   { key: "SUBMITTED", label: "Submitted" },
@@ -37,6 +43,7 @@ export default function ApplicationStatusPage() {
   const processing = !!app.data && ["SUBMITTED", "PROCESSING"].includes(app.data.status);
   const poll = useCallback(() => { app.reload(); history.reload(); }, [app, history]);
   usePolling(processing, poll);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
 
   if (app.loading && !app.data) return <LoadingBlock rows={8} />;
   if (!app.data) return <Alert variant="danger">{app.error || "Application not found"}</Alert>;
@@ -47,7 +54,21 @@ export default function ApplicationStatusPage() {
   return (
     <>
       <PageHeader title={`Application ${a.reference_no}`} description={<span className="inline-flex flex-wrap items-center gap-2"><AppStatusBadge status={a.status} /> {a.course_name} · {a.institution_name}</span>}
-        actions={incomplete || a.status === "DRAFT" ? <Button asChild><Link href={`/student/applications/${a.id}/edit`}><Pencil /> {incomplete ? "Fix and resubmit" : "Continue editing"}</Link></Button> : undefined} />
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {(incomplete || a.status === "DRAFT") && <Button asChild><Link href={`/student/applications/${a.id}/edit`}><Pencil /> {incomplete ? "Fix and resubmit" : "Continue editing"}</Link></Button>}
+            {WITHDRAWABLE.includes(a.status) && <Button variant="outline" onClick={() => setWithdrawOpen(true)}><Undo2 /> Withdraw</Button>}
+          </div>
+        } />
+      <ReasonDialog open={withdrawOpen} onOpenChange={setWithdrawOpen} title="Withdraw this application?" variant="destructive" confirmLabel="Withdraw application" minLength={3}
+        description="Withdrawing is final. The application stops here and cannot be reopened; you can start a new one later."
+        onSubmit={async (reason) => {
+          await api.post(`/applications/${a.id}/withdraw`, { reason });
+          toast.success("Application withdrawn");
+          setWithdrawOpen(false);
+          app.reload();
+          history.reload();
+        }} />
 
       <Card className="mb-6 p-5">
         <ol className="grid gap-4 sm:grid-cols-5">

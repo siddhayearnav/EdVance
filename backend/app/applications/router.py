@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.applications.schemas import ApplicationCreate, ApplicationUpdate, ReasonIn
 from app.applications.serializers import jv, serialize_application, serialize_application_summary
-from app.applications.workflow import STUDENT_EDITABLE, transition
+from app.applications.workflow import STUDENT_EDITABLE, STUDENT_WITHDRAWABLE, transition
 from app.audit.service import record_audit
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_manager_profile, get_student_profile, load_application_for_user, require_student
@@ -27,6 +27,7 @@ from app.models import (
     User,
 )
 from app.models.enums import ApplicationStatus, RoleName
+from app.notifications.service import notify
 from app.quality_check.service import enqueue_quality_check
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -232,7 +233,17 @@ def submit_application(application_id: uuid.UUID, request: Request, user: User =
 @router.post("/{application_id}/withdraw")
 def withdraw_application(application_id: uuid.UUID, body: ReasonIn, request: Request, user: User = Depends(require_student), db: Session = Depends(get_db)):
     app = load_application_for_user(db, user, application_id, write=True)
+    status = ApplicationStatus(app.status)
+    if status == ApplicationStatus.PROCESSING:
+        raise Conflict("Your documents are being checked right now. You can withdraw once the check finishes.")
+    if status not in STUDENT_WITHDRAWABLE:
+        raise Conflict("This application can no longer be withdrawn")
     transition(db, app, ApplicationStatus.WITHDRAWN, actor=user, reason=body.reason)
+    now = datetime.now(timezone.utc)
+    for a in db.scalars(select(ApplicationAssignment).where(ApplicationAssignment.application_id == app.id, ApplicationAssignment.is_active.is_(True))):
+        a.is_active, a.unassigned_at = False, now
+        notify(db, a.manager.user_id, "Application withdrawn", f"{app.reference_no} was withdrawn by the applicant.", category="info",
+               link=f"/manager/applications/{app.id}", application_id=app.id)
     record_audit(db, actor=user, action="application.withdraw", entity_type="application", entity_id=app.id, details={"reason": body.reason}, request=request)
     db.commit()
     return serialize_application(db, app)

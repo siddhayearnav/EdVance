@@ -23,9 +23,10 @@ app = FastAPI(
     title="EDVANCE API",
     version="1.0.0",
     description="AI-powered education loan management and quality assurance. A QC PASS is not a loan approval; lending decisions are recorded only by authorised staff.",
-    docs_url="/api/docs",
-    openapi_url="/api/openapi.json",
-    redoc_url="/api/redoc",
+    # Interactive API docs are a development aid; they are not published in production.
+    docs_url=None if settings.is_production else "/api/docs",
+    openapi_url=None if settings.is_production else "/api/openapi.json",
+    redoc_url=None if settings.is_production else "/api/redoc",
 )
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,

@@ -43,8 +43,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    // Initial session check; state is only set from the async callback, never synchronously here.
+    let active = true;
+    api
+      .get<User>("/auth/me")
+      .then((u) => active && setUser(u))
+      .catch(() => active && setUser(null))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return <AuthContext.Provider value={{ user, loading, refresh, logout, setUser }}>{children}</AuthContext.Provider>;
 }

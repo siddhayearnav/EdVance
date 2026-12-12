@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { useCallback, useState } from "react";
 import { FileSearch, FileText, Mail, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +27,11 @@ const TABS = ["overview", "documents", "qc", "eligibility", "decision", "history
 export default function ManagerApplicationDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const [tab, setTab] = useState("overview");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState(() => {
+    const t = searchParams.get("tab");
+    return t && TABS.includes(t) ? t : "overview";
+  });
   const app = useApi<Application>(`/applications/${id}`);
   const report = useApi<QCReport>(app.data && !["SUBMITTED"].includes(app.data.status) ? `/applications/${id}/qc/report` : null, [app.data?.status, app.data?.updated_at]);
   const history = useApi<HistoryRow[]>(`/applications/${id}/history`, [app.data?.status]);
@@ -35,10 +39,6 @@ export default function ManagerApplicationDetail() {
   const [requestOpen, setRequestOpen] = useState(false);
   const [reqTypes, setReqTypes] = useState<string[]>([]);
 
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t && TABS.includes(t)) setTab(t);
-  }, []);
   const processing = !!app.data && ["SUBMITTED", "PROCESSING"].includes(app.data.status);
   const refreshAll = useCallback(() => { app.reload(); report.reload(); history.reload(); }, [app, report, history]);
   usePolling(processing, refreshAll);

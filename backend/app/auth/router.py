@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -11,9 +11,9 @@ from app.audit.service import record_audit
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_session, get_current_user
-from app.core.errors import Conflict, Unauthorized
+from app.core.errors import Conflict, TooManyRequests, Unauthorized
 from app.core.security import create_session_token, hash_password, verify_password
-from app.models import LoanManager, Role, Student, User, UserSession
+from app.models import AuditLog, LoanManager, Role, Student, User, UserSession
 from app.models.enums import RoleName
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -113,11 +113,36 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     return serialize_user(db, user)
 
 
+# Compared against when the email is unknown, so a missing account costs the same bcrypt time
+# as a wrong password and response timing does not reveal which emails are registered.
+_DUMMY_HASH = hash_password(uuid.uuid4().hex)
+
+
+def _check_login_throttle(db: Session, email: str, request: Request) -> None:
+    """Refuse sign-in after too many recent failures for this email or from this client IP.
+
+    Failures are counted from the audit log, so the limit holds across every API process."""
+    settings = get_settings()
+    since = datetime.now(timezone.utc) - timedelta(minutes=settings.login_failure_window_minutes)
+    recent = select(func.count()).select_from(AuditLog).where(AuditLog.action == "auth.login_failed", AuditLog.created_at >= since)
+    by_email = db.scalar(recent.where(AuditLog.details["email"].astext == email))
+    ip = request.client.host if request.client else None
+    by_ip = db.scalar(recent.where(AuditLog.ip_address == ip)) if ip else 0
+    if by_email >= settings.login_max_failures_per_email or by_ip >= settings.login_max_failures_per_ip:
+        raise TooManyRequests(
+            f"Too many failed sign-in attempts. Please wait {settings.login_failure_window_minutes} minutes and try again.",
+            details={"retry_after_minutes": settings.login_failure_window_minutes},
+        )
+
+
 @router.post("/login", response_model=UserOut)
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
-    if user is None or not verify_password(body.password, user.password_hash):
-        record_audit(db, actor=None, action="auth.login_failed", entity_type="user", details={"email": body.email.lower()}, request=request)
+    email = body.email.lower()
+    _check_login_throttle(db, email, request)
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    password_ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
+    if user is None or not password_ok:
+        record_audit(db, actor=None, action="auth.login_failed", entity_type="user", details={"email": email}, request=request)
         db.commit()
         raise Unauthorized("Incorrect email or password")
     if not user.is_active:
