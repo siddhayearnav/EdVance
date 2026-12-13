@@ -93,7 +93,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
           <KeyValue cols={3} items={[
             ["Overall confidence", <ConfidencePill key="c" value={report.overall_confidence} />],
             ["Pipeline stages", <span key="s" className="flex flex-wrap gap-1">{Object.entries(report.stage_status).map(([k, v]) => <Badge key={k} variant={v === "ok" ? "success" : "danger"}>{titleCase(k)}</Badge>)}</span>],
-            ["Open review items", <span key="o" className={cn("font-semibold", openItems ? "text-amber-700" : "text-emerald-700")}>{openItems}</span>],
+            ["Open review items", <span key="o" className={cn("font-semibold", openItems ? "text-warning" : "text-success")}>{openItems}</span>],
           ]} />
           {report.resolved_at && <Alert variant="success" title="Manual review completed">{report.resolution_note} · {report.resolved_by} · {datetime(report.resolved_at)}</Alert>}
           <p className="text-xs text-muted-foreground">{report.summary.disclaimer}</p>
@@ -110,7 +110,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
                 {(report.summary.documents_received || []).map((d) => (
                   <TableRow key={d.document_id}>
                     <TableCell><Link className="hover:underline" href={`/manager/applications/${app.id}/documents/${d.document_id}`}>{d.label}</Link></TableCell>
-                    <TableCell>{d.processing_ok ? <span className="flex items-center gap-1.5">{titleCase(d.type)}{d.type !== d.declared_type && <span title={`Uploaded as ${d.declared_type}`}><ArrowRightLeft className="size-3.5 text-amber-600" /></span>}</span> : <Badge variant="danger">Processing failed</Badge>}</TableCell>
+                    <TableCell>{d.processing_ok ? <span className="flex items-center gap-1.5">{titleCase(d.type)}{d.type !== d.declared_type && <span title={`Uploaded as ${d.declared_type}`}><ArrowRightLeft className="size-3.5 text-warning" /></span>}</span> : <Badge variant="danger">Processing failed</Badge>}</TableCell>
                     <TableCell><ConfidencePill value={d.confidence} /></TableCell>
                   </TableRow>
                 ))}
@@ -124,7 +124,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
             <ul className="space-y-2 text-sm">
               {(report.summary.checklist || []).map((c) => (
                 <li key={c.code} className="flex items-start gap-2">
-                  {!c.applies ? <span className="mt-0.5 size-4 shrink-0 rounded-full border border-dashed" /> : c.satisfied ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : c.level === "optional" ? <span className="mt-0.5 size-4 shrink-0 rounded-full border" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-red-600" />}
+                  {!c.applies ? <span className="mt-0.5 size-4 shrink-0 rounded-full border border-dashed" /> : c.satisfied ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : c.level === "optional" ? <span className="mt-0.5 size-4 shrink-0 rounded-full border" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-danger" />}
                   <span className={cn(!c.applies && "text-muted-foreground")}>{c.name} <span className="text-xs text-muted-foreground">({c.applies ? c.level : "not applicable"}{c.issues.length ? ` · ${c.issues.join(", ")}` : ""})</span></span>
                 </li>
               ))}
@@ -187,7 +187,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
               {report.risk_flags.map((f) => (
                 <li key={f.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex gap-2.5">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
                     <div>
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{titleCase(f.flag_type)} <SeverityBadge severity={f.severity} /> {f.document_id && <Link className="text-xs font-normal text-primary hover:underline" href={`/manager/applications/${app.id}/documents/${f.document_id}`}>{docName(f.document_id)}</Link>}</p>
                       <p className="text-sm text-muted-foreground">{f.description}</p>
@@ -209,7 +209,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
 
       <details className="rounded-xl border bg-card p-5">
         <summary className="cursor-pointer text-sm font-medium">Passed checks ({passed.length})</summary>
-        <ul className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">{passed.map((p) => <li key={p.id} className="flex items-center gap-2"><CheckCircle2 className="size-3.5 text-emerald-600" />{p.title}{p.source_b && <span className="text-xs text-muted-foreground">({p.source_b})</span>}</li>)}</ul>
+        <ul className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">{passed.map((p) => <li key={p.id} className="flex items-center gap-2"><CheckCircle2 className="size-3.5 text-success" />{p.title}{p.source_b && <span className="text-xs text-muted-foreground">({p.source_b})</span>}</li>)}</ul>
       </details>
 
       <ReasonDialog open={!!resolving} onOpenChange={(o) => !o && setResolving(null)}

@@ -242,7 +242,7 @@ export default function DocumentVerificationPage() {
                 const st = FIELD_STATUS[f.status] ?? { label: f.status, variant: "secondary" as const };
                 const done = f.status === "confirmed" || f.status === "corrected";
                 return (
-                  <div key={f.id} className={cn("rounded-md border p-3", f.status === "low_confidence" && "border-amber-300 bg-amber-50/50", f.status === "not_found" && "border-red-200 bg-red-50/40")}>
+                  <div key={f.id} className={cn("rounded-md border p-3", f.status === "low_confidence" && "border-warning/30 bg-warning-well", f.status === "not_found" && "border-danger/30 bg-danger-well")}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{titleCase(f.field_name)}</div>
@@ -289,7 +289,7 @@ export default function DocumentVerificationPage() {
                 </div>
               ))}
               {related.flags.map((f) => (
-                <div key={f.id} className="rounded-md border border-amber-200 bg-amber-50/40 p-3 text-sm">
+                <div key={f.id} className="rounded-md border border-warning/30 bg-warning-well p-3 text-sm">
                   <div className="flex flex-wrap items-center gap-2"><SeverityBadge severity={f.severity} /><span className="font-medium">{titleCase(f.flag_type)}</span><Badge variant="outline">{titleCase(f.status)}</Badge></div>
                   <p className="mt-1 text-xs text-muted-foreground">{f.description}</p>
                 </div>

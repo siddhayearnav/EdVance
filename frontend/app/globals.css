@@ -1,30 +1,69 @@
 @import "tailwindcss";
 
-/* EDVANCE design tokens: white / light-grey surfaces, deep navy brand, subtle blue accents. */
+/*
+ * EdVance design tokens, from the "EdVance App" Figma Make design:
+ * deep navy canvas, slate panels, warm brass accent, DM Sans body and Manrope display type.
+ * The semantic names (card, muted, primary...) are kept so every screen picks the palette up.
+ */
 :root {
-  --background: #f5f7fb;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --muted: #f1f4f9;
-  --muted-foreground: #5b6b82;
-  --border: #e3e8f0;
-  --input: #d7deea;
-  --ring: #3b6fd8;
-  --primary: #0b2a5b;
-  --primary-foreground: #ffffff;
-  --accent: #e8f0fe;
-  --accent-foreground: #0b2a5b;
-  --secondary: #eef2f8;
-  --secondary-foreground: #0b2a5b;
-  --destructive: #c62828;
-  --destructive-foreground: #ffffff;
-  --success: #0f7b4b;
-  --warning: #b45309;
-  --radius: 0.75rem;
+  /* Figma palette */
+  --canvas: #111923;
+  --rail: #0c131d;
+  --panel: #192432;
+  --raised: #202e3e;
+  --control: #536479;
+  --line: #344355;
+  --ink: #f0f3f7;
+  --soft: #b9c5d3;
+  --brass: #dfc491;
+  --brass-hover: #ecd5a9;
+
+  /* Semantic mapping */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--panel);
+  --card-foreground: var(--ink);
+  --muted: var(--raised);
+  --muted-foreground: var(--soft);
+  --border: var(--line);
+  --input: var(--control);
+  --ring: var(--brass);
+  --primary: var(--brass);
+  --primary-foreground: var(--rail);
+  --accent: var(--raised);
+  --accent-foreground: var(--brass);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--ink);
+  --destructive: #eda39b;
+  --destructive-foreground: var(--rail);
+
+  /* Status tones: a light text colour on a dark "well" */
+  --success: #bad7c3;
+  --success-well: #243b37;
+  --warning: #eccea4;
+  --warning-well: #403429;
+  --danger: #eda39b;
+  --danger-well: #432a2c;
+  --info: #b3cbe8;
+  --info-well: #22344b;
+  --purple: #cfc2ea;
+  --purple-well: #2f2b45;
+
+  --radius: 0.625rem;
 }
 
 @theme inline {
+  --color-canvas: var(--canvas);
+  --color-rail: var(--rail);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-control: var(--control);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-brass: var(--brass);
+  --color-brass-hover: var(--brass-hover);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -43,24 +82,69 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
+  --color-success-well: var(--success-well);
   --color-warning: var(--warning);
+  --color-warning-well: var(--warning-well);
+  --color-danger: var(--danger);
+  --color-danger-well: var(--danger-well);
+  --color-info: var(--info);
+  --color-info-well: var(--info-well);
+  --color-purple: var(--purple);
+  --color-purple-well: var(--purple-well);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --font-sans: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), "Manrope", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-* {
-  border-color: var(--border);
-}
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01", "tnum";
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    letter-spacing: 0;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.04em;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :where(a, button, input, select, textarea, summary, [role="button"], [role="tab"]):focus-visible {
+    outline: 2px solid var(--brass);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 .tabular {

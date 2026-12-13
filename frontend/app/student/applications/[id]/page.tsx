@@ -78,7 +78,7 @@ export default function ApplicationStatusPage() {
             const failed = (incomplete && i === 1) || (a.status === "REJECTED" && i === 4);
             return (
               <li key={j.key} className="flex items-center gap-2.5 sm:flex-col sm:items-start">
-                {failed ? <XCircle className="size-5 text-amber-600" /> : done ? <CheckCircle2 className="size-5 text-emerald-600" /> : current ? (processing && i === 1 ? <Loader2 className="size-5 animate-spin text-primary" /> : <Circle className="size-5 fill-primary/15 text-primary" />) : <Circle className="size-5 text-muted-foreground/50" />}
+                {failed ? <XCircle className="size-5 text-warning" /> : done ? <CheckCircle2 className="size-5 text-success" /> : current ? (processing && i === 1 ? <Loader2 className="size-5 animate-spin text-primary" /> : <Circle className="size-5 fill-primary/15 text-primary" />) : <Circle className="size-5 text-muted-foreground/50" />}
                 <span className={cn("text-sm", current || done ? "font-medium" : "text-muted-foreground")}>{j.label}</span>
               </li>
             );
@@ -107,14 +107,14 @@ export default function ApplicationStatusPage() {
                 {report.data.status === "PASS" && <p className="text-sm text-muted-foreground">All required documents were received and are consistent with your application. {report.data.summary.disclaimer}</p>}
                 {report.data.status === "REVIEW" && <p className="text-sm text-muted-foreground">A loan officer is verifying some details. You will be notified if anything is needed from you.</p>}
                 {!!report.data.summary.documents_missing?.length && (
-                  <div><p className="mb-1 text-sm font-medium">Missing documents</p><ul className="list-inside list-disc text-sm text-amber-800">{report.data.summary.documents_missing.map((m) => <li key={m}>{m}</li>)}</ul></div>
+                  <div><p className="mb-1 text-sm font-medium">Missing documents</p><ul className="list-inside list-disc text-sm text-warning">{report.data.summary.documents_missing.map((m) => <li key={m}>{m}</li>)}</ul></div>
                 )}
                 {incomplete && !!report.data.results.length && (
                   <div>
                     <p className="mb-2 text-sm font-medium">Issues to fix</p>
                     <ul className="space-y-2">
                       {report.data.results.map((r) => (
-                        <li key={r.id} className="rounded-md border bg-amber-50/50 p-3 text-sm">
+                        <li key={r.id} className="rounded-md border bg-warning-well p-3 text-sm">
                           <p className="font-medium">{r.title}</p>
                           {r.explanation && <p className="text-muted-foreground">{r.explanation}</p>}
                           {r.suggested_action && <p className="mt-1 text-xs">Suggested: {r.suggested_action}</p>}

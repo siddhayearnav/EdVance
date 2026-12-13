@@ -44,9 +44,9 @@ export default function RegisterPage() {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Apply for an education loan and track it online.</p>
+      <div className="mb-2">
+        <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">Create your account</h2>
+        <p className="mt-2 text-muted-foreground">Apply for an education loan and track it online.</p>
       </div>
       <ErrorText>{error}</ErrorText>
       <Field label="Full name (as on your ID)" error={fieldErrors.full_name} required>
@@ -64,9 +64,9 @@ export default function RegisterPage() {
       <Field label="Confirm password" error={fieldErrors.confirm} required>
         <Input type="password" value={form.confirm} onChange={set("confirm")} autoComplete="new-password" required />
       </Field>
-      <Button type="submit" className="w-full" loading={busy}>Create account</Button>
+      <Button type="submit" size="lg" className="mt-2 w-full" loading={busy}>Create account</Button>
       <p className="text-center text-sm text-muted-foreground">
-        Already registered? <Link href="/login" className="font-medium text-primary hover:underline">Sign in</Link>
+        Already registered? <Link href="/login" className="font-bold text-brass hover:underline">Sign in</Link>
       </p>
     </form>
   );

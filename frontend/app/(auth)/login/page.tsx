@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ArrowRight, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
@@ -17,6 +18,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     if (user) router.replace(homeFor(user.role));
@@ -38,22 +40,29 @@ export default function LoginPage() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Students, loan managers and administrators sign in here.</p>
-      </div>
-      <ErrorText>{error}</ErrorText>
-      <Field label="Email">
-        <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      </Field>
-      <Field label="Password">
-        <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-      </Field>
-      <Button type="submit" className="w-full" loading={busy}>Sign in</Button>
-      <p className="text-center text-sm text-muted-foreground">
-        New applicant? <Link href="/register" className="font-medium text-primary hover:underline">Create an account</Link>
+    <div>
+      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-line bg-raised text-brass"><LockKeyhole className="size-5" /></div>
+      <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">Welcome back</h2>
+      <p className="mt-2 text-muted-foreground">Students, loan managers and administrators sign in here.</p>
+      <form onSubmit={submit} className="mt-7 space-y-4">
+        <ErrorText>{error}</ErrorText>
+        <Field label="Email address">
+          <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required className="h-12" />
+        </Field>
+        <Field label="Password">
+          <span className="relative block">
+            <Input type={visible ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="h-12 pr-12" />
+            <button type="button" onClick={() => setVisible((v) => !v)} aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible} className="absolute inset-y-0 right-0 grid w-12 place-items-center text-muted-foreground hover:text-foreground">
+              {visible ? <EyeOff className="size-[19px]" /> : <Eye className="size-[19px]" />}
+            </button>
+          </span>
+        </Field>
+        <Button type="submit" size="lg" className="mt-2 w-full" loading={busy}>Sign in <ArrowRight /></Button>
+      </form>
+      <p className="mt-5 text-center text-sm text-muted-foreground">
+        New applicant? <Link href="/register" className="font-bold text-brass hover:underline">Create an account</Link>
       </p>
-    </form>
+      <p className="mt-5 rounded-lg border border-line bg-raised p-3.5 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">Demonstration environment.</strong> Use synthetic data only.</p>
+    </div>
   );
 }
