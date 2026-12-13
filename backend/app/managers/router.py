@@ -30,6 +30,7 @@ from app.models import (
 )
 from app.models.enums import DOCUMENT_TYPE_LABELS, ApplicationStatus, DocumentType, RoleName
 from app.notifications.service import notify
+from app.quality_check.service import lock_assignments
 
 router = APIRouter(tags=["loan-managers"])
 
@@ -47,6 +48,7 @@ def assign_application(application_id: uuid.UUID, body: AssignIn, request: Reque
     app = load_application_for_user(db, user, application_id)
     if app.status in ("DRAFT", "SANCTIONED", "REJECTED", "WITHDRAWN"):
         raise Conflict(f"Cannot assign an application in status {app.status}")
+    lock_assignments(db)
     if user.role_name == RoleName.LOAN_MANAGER:
         me = get_manager_profile(db, user)
         if body.manager_id and body.manager_id != me.id:
@@ -61,6 +63,8 @@ def assign_application(application_id: uuid.UUID, body: AssignIn, request: Reque
         target = db.get(LoanManager, body.manager_id)
         if target is None:
             raise NotFound("Loan manager not found")
+        if not target.user.is_active:
+            raise Conflict("This loan manager's account is deactivated")
     active_count = db.scalar(select(func.count()).select_from(ApplicationAssignment).where(ApplicationAssignment.manager_id == target.id, ApplicationAssignment.is_active.is_(True)))
     if active_count >= target.max_active_assignments:
         raise Conflict("The manager has reached the maximum number of active assignments")
@@ -294,8 +298,17 @@ def record_decision(application_id: uuid.UUID, body: DecisionIn, request: Reques
     if app.status != ApplicationStatus.ELIGIBILITY_ASSESSED.value:
         raise Conflict("A decision can only be recorded after an eligibility assessment")
     assessment = db.scalar(select(EligibilityAssessment).where(EligibilityAssessment.application_id == app.id, EligibilityAssessment.is_current.is_(True)))
-    if body.decision == "SANCTIONED" and app.loan_product and body.sanctioned_amount > app.loan_product.max_amount:
-        raise BadRequest("Sanctioned amount exceeds the loan product maximum")
+    if body.decision == "SANCTIONED":
+        product = app.loan_product
+        if app.requested_amount is not None and body.sanctioned_amount > app.requested_amount:
+            raise BadRequest("Sanctioned amount cannot exceed the amount the student requested")
+        if product is not None:
+            if body.sanctioned_amount > product.max_amount:
+                raise BadRequest("Sanctioned amount exceeds the loan product maximum")
+            if body.sanctioned_amount < product.min_amount:
+                raise BadRequest("Sanctioned amount is below the loan product minimum")
+            if body.tenure_months > product.max_tenure_months:
+                raise BadRequest(f"Tenure exceeds the loan product maximum of {product.max_tenure_months} months")
     s = LoanSanction(application_id=app.id, decision=body.decision, sanctioned_amount=body.sanctioned_amount if body.decision == "SANCTIONED" else None,
                      interest_rate=body.interest_rate, tenure_months=body.tenure_months, conditions=body.conditions, reason=body.reason, decided_by=user.id,
                      eligibility_assessment_id=assessment.id if assessment else None)
@@ -339,14 +352,24 @@ def schedule_disbursement(application_id: uuid.UUID, body: DisbursementIn, reque
     mgr = get_manager_profile(db, user)
     if not mgr.can_record_decisions:
         raise Forbidden("You are not authorised to schedule disbursements")
-    app = db.get(Application, application_id)
+    # Row lock: serialises concurrent disbursements so the total and tranche numbers stay consistent
+    app = db.get(Application, application_id, with_for_update=True)
     if app is None or app.status != ApplicationStatus.SANCTIONED.value:
         raise Conflict("Disbursements can only be scheduled for sanctioned loans")
     s = db.scalar(select(LoanSanction).where(LoanSanction.application_id == app.id, LoanSanction.decision == "SANCTIONED").order_by(LoanSanction.created_at.desc()))
-    existing = db.scalars(select(Disbursement).where(Disbursement.sanction_id == s.id, Disbursement.status != "cancelled")).all()
+    # Only the manager who sanctioned the loan, or one who was assigned to the application, may schedule payouts.
+    handled = s.decided_by == user.id or db.scalar(
+        select(ApplicationAssignment.id).where(ApplicationAssignment.application_id == app.id, ApplicationAssignment.manager_id == mgr.id).limit(1)
+    ) is not None
+    if not handled:
+        raise Forbidden("Only a manager who handled this application can schedule its disbursements")
+    all_tranches = db.scalars(select(Disbursement).where(Disbursement.sanction_id == s.id)).all()
+    existing = [d for d in all_tranches if d.status != "cancelled"]
     if sum((d.amount for d in existing), Decimal(0)) + body.amount > s.sanctioned_amount:
         raise BadRequest("Total disbursements would exceed the sanctioned amount")
-    d = Disbursement(sanction_id=s.id, tranche_no=len(existing) + 1, amount=body.amount, payee=body.payee, scheduled_date=body.scheduled_date, reference=body.reference, recorded_by=user.id)
+    # Numbers are never reused, even after a tranche is cancelled
+    next_no = max((d.tranche_no for d in all_tranches), default=0) + 1
+    d = Disbursement(sanction_id=s.id, tranche_no=next_no, amount=body.amount, payee=body.payee, scheduled_date=body.scheduled_date, reference=body.reference, recorded_by=user.id)
     db.add(d)
     record_audit(db, actor=user, action="disbursement.schedule", entity_type="application", entity_id=app.id, details={"amount": body.amount, "payee": body.payee}, request=request)
     db.commit()

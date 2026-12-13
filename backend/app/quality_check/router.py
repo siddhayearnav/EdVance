@@ -13,10 +13,10 @@ from app.audit.service import record_audit
 from app.core.database import get_db
 from app.core.deps import get_current_user, load_application_for_user, require_manager, require_staff
 from app.core.errors import Conflict, NotFound, Unprocessable
-from app.models import QualityCheckReport, RiskFlag, User, ValidationResult
+from app.models import Application, QualityCheckReport, RiskFlag, User, ValidationResult
 from app.models.enums import ApplicationStatus, RoleName
 from app.notifications.service import notify
-from app.quality_check.service import enqueue_quality_check
+from app.quality_check.service import enqueue_quality_check, recover_stale_run
 
 router = APIRouter(tags=["quality-check"])
 
@@ -70,6 +70,9 @@ def _current_report(db: Session, application_id: uuid.UUID) -> QualityCheckRepor
 @router.post("/applications/{application_id}/qc/start", status_code=202)
 def start_qc(application_id: uuid.UUID, request: Request, user: User = Depends(require_manager), db: Session = Depends(get_db)):
     app = load_application_for_user(db, user, application_id, write=True)
+    if app.status == "PROCESSING":
+        recover_stale_run(db, app)  # raises Conflict if the run is still live
+        app = db.get(Application, app.id)
     if app.status not in ("SUBMITTED", "MANUAL_REVIEW", "QC_CLEARED", "ELIGIBILITY_ASSESSED"):
         raise Conflict(f"Quality check cannot be started while the application is {app.status}")
     record_audit(db, actor=user, action="qc.manual_start", entity_type="application", entity_id=app.id, request=request)

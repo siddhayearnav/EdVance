@@ -39,6 +39,7 @@ from app.models import (
     ValidationRule,
 )
 from app.models.enums import DocumentType, RoleName
+from app.quality_check.service import lock_assignments
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 DOC_TYPES = [t.value for t in DocumentType if t != DocumentType.UNKNOWN]
@@ -136,6 +137,15 @@ def update_user(user_id: uuid.UUID, body: UserUpdate, request: Request, admin: U
     if body.is_active is False or body.new_password:
         for s in db.scalars(select(UserSession).where(UserSession.user_id == u.id, UserSession.revoked_at.is_(None))):
             s.revoked_at = datetime.now(timezone.utc)
+    if body.is_active is False and u.loan_manager is not None:
+        # Hand the deactivated manager's open work back to the unassigned queue
+        lock_assignments(db)
+        released = []
+        for a in db.scalars(select(ApplicationAssignment).where(ApplicationAssignment.manager_id == u.loan_manager.id, ApplicationAssignment.is_active.is_(True))):
+            a.is_active, a.unassigned_at = False, datetime.now(timezone.utc)
+            released.append(str(a.application_id))
+        if released:
+            changes["released_assignments"] = released
     record_audit(db, actor=admin, action="admin.user_update", entity_type="user", entity_id=u.id, details=changes, request=request)
     db.commit()
     return _user_out(db, u)

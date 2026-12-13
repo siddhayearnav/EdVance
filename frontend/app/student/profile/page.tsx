@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,9 +21,12 @@ export default function ProfilePage() {
   const [pw, setPw] = useState({ current_password: "", new_password: "" });
   const [pwBusy, setPwBusy] = useState(false);
 
-  useEffect(() => {
-    if (data) setForm(Object.fromEntries(FIELDS.map((k) => [k, data[k] ?? ""])));
-  }, [data]);
+  // Reset the form whenever a new profile is loaded (state adjusted during render, not in an effect)
+  const [formFor, setFormFor] = useState<Profile | null>(null);
+  if (data && data !== formFor) {
+    setFormFor(data);
+    setForm(Object.fromEntries(FIELDS.map((k) => [k, data[k] ?? ""])));
+  }
   const F = (k: string) => ({ value: form[k] || "", onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });
 
   async function save() {

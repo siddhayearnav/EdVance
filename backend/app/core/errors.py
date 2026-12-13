@@ -42,6 +42,10 @@ class UnsupportedMedia(AppError):
     status_code, code = 415, "unsupported_media_type"
 
 
+class TooManyRequests(AppError):
+    status_code, code = 429, "too_many_requests"
+
+
 class Unprocessable(AppError):
     status_code, code = 422, "unprocessable"
 

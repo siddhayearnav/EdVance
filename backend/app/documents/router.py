@@ -17,17 +17,18 @@ from app.core.errors import BadRequest, Conflict, NotFound, PayloadTooLarge, Uns
 from app.core.storage import StorageError, get_storage
 from app.models import Document, DocumentVersion, User
 from app.models.enums import ApplicationStatus, DocumentType, RoleName
-from app.quality_check.service import enqueue_quality_check
+from app.quality_check.service import enqueue_quality_check, recover_stale_run
 
 router = APIRouter(tags=["documents"])
 
 UPLOADABLE_TYPES = [t.value for t in DocumentType if t != DocumentType.UNKNOWN]
 
 
-async def _read_and_validate(file: UploadFile) -> tuple[bytes, object]:
+def _read_and_validate(file: UploadFile) -> tuple[bytes, object]:
     settings = get_settings()
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    data = await file.read(max_bytes + 1)
+    file.file.seek(0)
+    data = file.file.read(max_bytes + 1)
     try:
         result = validate_upload(file.filename or "", data, max_bytes)
     except IngestionError as e:
@@ -56,8 +57,10 @@ def _store_version(db: Session, doc: Document, version_no: int, data: bytes, ing
     return v
 
 
+# Upload handlers are plain `def` on purpose: they do blocking DB, file and hashing work, which
+# FastAPI runs in its thread pool instead of on the event loop shared by every other request.
 @router.post("/applications/{application_id}/documents", status_code=201)
-async def upload_document(
+def upload_document(
     application_id: uuid.UUID,
     request: Request,
     file: UploadFile = File(...),
@@ -75,7 +78,7 @@ async def upload_document(
         raise BadRequest("belongs_to must be 'student' or 'co_applicant'")
     if len([d for d in app.documents if d.status != "DELETED"]) >= 30:
         raise Conflict("Maximum number of documents reached for this application")
-    data, ing = await _read_and_validate(file)
+    data, ing = _read_and_validate(file)
     doc = Document(application_id=app.id, declared_type=declared_type, belongs_to=belongs_to, status="UPLOADED", current_version_no=1)
     db.add(doc)
     db.flush()
@@ -145,7 +148,7 @@ def preview_version(document_id: uuid.UUID, version_no: int, request: Request, u
 
 
 @router.post("/documents/{document_id}/replace")
-async def replace_document(
+def replace_document(
     document_id: uuid.UUID,
     request: Request,
     file: UploadFile = File(...),
@@ -157,7 +160,7 @@ async def replace_document(
     app = doc.application
     if ApplicationStatus(app.status) not in STUDENT_EDITABLE:
         raise Conflict("Documents can only be replaced while the application is a draft or has been returned for corrections")
-    data, ing = await _read_and_validate(file)
+    data, ing = _read_and_validate(file)
     new_no = max(v.version_no for v in doc.versions) + 1
     _store_version(db, doc, new_no, data, ing, file.filename, user, reason=reason[:500])
     doc.current_version_no = new_no
@@ -199,6 +202,9 @@ def delete_document(document_id: uuid.UUID, request: Request, user: User = Depen
 def reprocess_document(document_id: uuid.UUID, request: Request, user: User = Depends(require_staff), db: Session = Depends(get_db)):
     doc = _load_doc(db, user, document_id, write=user.role_name == RoleName.LOAN_MANAGER)
     app = doc.application
+    if app.status == "PROCESSING":
+        recover_stale_run(db, app)  # raises Conflict if the run is still live
+        db.refresh(app)
     if app.status in ("DRAFT", "PROCESSING", "SANCTIONED", "REJECTED", "WITHDRAWN", "INCOMPLETE"):
         raise Conflict(f"Cannot reprocess while the application is {app.status}")
     record_audit(db, actor=user, action="document.reprocess", entity_type="document", entity_id=doc.id, request=request)
