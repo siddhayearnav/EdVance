@@ -62,7 +62,7 @@ export function CheckBadge({ status }: { status: string }) {
 export function ConfidencePill({ value }: { value: number | null | undefined }) {
   if (value === null || value === undefined) return <span className="text-xs text-muted-foreground">—</span>;
   const pct = Math.round(value * 100);
-  const color = pct >= 85 ? "bg-emerald-500" : pct >= 60 ? "bg-amber-500" : "bg-red-500";
+  const color = pct >= 85 ? "bg-success" : pct >= 60 ? "bg-warning" : "bg-danger";
   return (
     <span className="inline-flex items-center gap-1.5 text-xs tabular text-muted-foreground" title={`Confidence ${pct}%`}>
       <span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-muted">

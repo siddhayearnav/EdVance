@@ -1,15 +1,17 @@
 import { cn } from "@/lib/utils";
 
-export function Logo({ className, light = false }: { className?: string; light?: boolean }) {
+/** EdVance wordmark from the Figma design: brass mortarboard tile, Manrope wordmark, brass full stop. */
+export function Logo({ className, size = "md" }: { className?: string; size?: "sm" | "md"; light?: boolean }) {
+  const sm = size === "sm";
   return (
-    <span className={cn("inline-flex items-center gap-2 font-semibold tracking-tight", light ? "text-white" : "text-primary", className)}>
-      <span className={cn("grid size-8 place-items-center rounded-lg", light ? "bg-white/15" : "bg-primary text-white")}>
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 9l9-5 9 5-9 5-9-5z" />
-          <path d="M7 11.5V16c0 1.5 2.5 3 5 3s5-1.5 5-3v-4.5" />
+    <span className={cn("inline-flex items-center gap-2.5 font-display font-extrabold tracking-[-.055em] text-foreground", sm ? "text-[19px]" : "text-[23px]", className)}>
+      <span className={cn("grid place-items-center rounded-[10px] bg-brass text-rail", sm ? "size-8" : "size-9")}>
+        <svg aria-hidden="true" width={sm ? 21 : 24} height={sm ? 21 : 24} viewBox="0 0 24 24" fill="none">
+          <path d="m2.5 9 9.5-4 9.5 4-9.5 4L2.5 9Z" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" />
+          <path d="M6 11v5c3.5 2.4 8.5 2.4 12 0v-5m3.5-2v5.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </span>
-      <span className="text-lg">EDVANCE</span>
+      <span>EdVance<span className="text-brass">.</span></span>
     </span>
   );
 }

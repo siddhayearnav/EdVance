@@ -75,7 +75,7 @@ export function DocumentManager({ applicationId, loanProductId, documents, edita
               const done = r.accepted_types.some((t) => uploadedTypes.has(t));
               return (
                 <li key={r.id} className="flex gap-2.5 text-sm">
-                  {done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                  {done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
                   <div>
                     <p className="font-medium leading-tight">
                       {r.name}{" "}
@@ -131,8 +131,8 @@ export function DocumentManager({ applicationId, loanProductId, documents, edita
                       <p className="text-xs text-muted-foreground">
                         {label(d.declared_type)} · {d.belongs_to === "student" ? "Student" : "Co-applicant"} · v{d.current_version_no} · {bytes(d.current_version?.size_bytes)} · {date(d.current_version?.uploaded_at)}
                       </p>
-                      {d.status === "REPLACEMENT_REQUESTED" && <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-700"><AlertTriangle className="size-3" /> Replacement requested by loan officer</p>}
-                      {d.type_mismatch && <p className="mt-1 text-xs text-amber-700">The system identified this as: {d.effective_type_label}</p>}
+                      {d.status === "REPLACEMENT_REQUESTED" && <p className="mt-1 flex items-center gap-1 text-xs font-medium text-warning"><AlertTriangle className="size-3" /> Replacement requested by loan officer</p>}
+                      {d.type_mismatch && <p className="mt-1 text-xs text-warning">The system identified this as: {d.effective_type_label}</p>}
                     </div>
                     <div className="flex gap-1">
                       <Button size="icon" variant="ghost" asChild aria-label="Preview"><a href={`/api/documents/${d.id}/preview`} target="_blank" rel="noreferrer"><Eye /></a></Button>

@@ -9,9 +9,9 @@ import { num, pct } from "@/lib/utils";
 
 /* Chart tokens (reference palette, light surface). Single-hue charts use series-1;
  * the one multi-series chart uses categorical slots 1-3 in fixed order. */
-const SERIES = ["#257de0", "#f47230", "#00b894"];
-const GRID = "#e9edf3";
-const AXIS = "#5b6b82";
+const SERIES = ["#dfc491", "#8fb3e0", "#9fcbb0"];
+const GRID = "#344355";
+const AXIS = "#b9c5d3";
 
 export interface Overview {
   total_applications: number;
@@ -52,7 +52,7 @@ function HBar({ data, dataKey, nameKey, name, height }: { data: Record<string, u
         <CartesianGrid horizontal={false} stroke={GRID} />
         <XAxis type="number" allowDecimals={false} tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} />
         <YAxis type="category" dataKey={nameKey} width={170} tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} />
-        <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(11,42,91,0.04)" }} />
+        <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(185,197,211,0.08)" }} />
         <Bar dataKey={dataKey} name={name} fill={SERIES[0]} radius={[0, 4, 4, 0]} maxBarSize={22} label={{ position: "right", fill: AXIS, fontSize: 12 }} />
       </BarChart>
     </ResponsiveContainer>
@@ -94,7 +94,7 @@ export function AnalyticsDashboard({ compact = false }: { compact?: boolean }) {
                       <XAxis dataKey="date" tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(d: string) => d.slice(5)} />
                       <YAxis allowDecimals={false} tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} />
                       <Tooltip content={<ChartTooltip />} cursor={{ stroke: AXIS, strokeDasharray: "3 3" }} />
-                      <Area type="monotone" dataKey="submitted" name="Submitted" stroke={SERIES[0]} strokeWidth={2} fill={SERIES[0]} fillOpacity={0.12} dot={{ r: 4, fill: SERIES[0], stroke: "#fff", strokeWidth: 2 }} activeDot={{ r: 5 }} />
+                      <Area type="monotone" dataKey="submitted" name="Submitted" stroke={SERIES[0]} strokeWidth={2} fill={SERIES[0]} fillOpacity={0.12} dot={{ r: 4, fill: SERIES[0], stroke: "#192432", strokeWidth: 2 }} activeDot={{ r: 5 }} />
                     </AreaChart>
                   </ResponsiveContainer>
                 )}
@@ -109,11 +109,11 @@ export function AnalyticsDashboard({ compact = false }: { compact?: boolean }) {
                       <CartesianGrid vertical={false} stroke={GRID} />
                       <XAxis dataKey="date" tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(d: string) => d.slice(5)} />
                       <YAxis allowDecimals={false} tick={{ fill: AXIS, fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(11,42,91,0.04)" }} />
+                      <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(185,197,211,0.08)" }} />
                       <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: AXIS }} />
-                      <Bar dataKey="PASS" stackId="qc" fill={SERIES[0]} stroke="#fff" strokeWidth={2} maxBarSize={28} />
-                      <Bar dataKey="REVIEW" stackId="qc" fill={SERIES[1]} stroke="#fff" strokeWidth={2} maxBarSize={28} />
-                      <Bar dataKey="INCOMPLETE" stackId="qc" fill={SERIES[2]} stroke="#fff" strokeWidth={2} maxBarSize={28} radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="PASS" stackId="qc" fill={SERIES[0]} stroke="#192432" strokeWidth={2} maxBarSize={28} />
+                      <Bar dataKey="REVIEW" stackId="qc" fill={SERIES[1]} stroke="#192432" strokeWidth={2} maxBarSize={28} />
+                      <Bar dataKey="INCOMPLETE" stackId="qc" fill={SERIES[2]} stroke="#192432" strokeWidth={2} maxBarSize={28} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
