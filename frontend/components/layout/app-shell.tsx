@@ -45,6 +45,7 @@ const NAV: Record<Role, { section?: string; items: NavItem[] }[]> = {
   admin: [
     { items: [
       { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+      { href: "/admin/applications", label: "Applications", icon: ClipboardList },
       { href: "/admin/users", label: "Users", icon: Users },
       { href: "/admin/managers", label: "Loan managers", icon: UserCog },
       { href: "/admin/assignments", label: "Assignments", icon: Workflow },
