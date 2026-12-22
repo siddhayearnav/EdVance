@@ -16,7 +16,7 @@ All people, institutions and numbers in the sample data are synthetic.
 | Loan manager portal | Review queue, QC report with discrepancies and anomaly flags, **document verification UI** (original on the left, extracted fields with confidence on the right; confirm / correct / flag / request replacement, full audit history), eligibility runs, decision recording (sanction / reject / conditions), disbursement scheduling, analytics |
 | Admin console | Users, loan managers (capacity, decision authority), assignments, document checklist, eligibility rules and QC tolerances, loan products and institutions, audit logs, system monitoring, analytics |
 | QC engine (`backend/ai_engine`) | 7 stages: ingestion validation, classification, OCR + field extraction, completeness, cross-document validation, anomaly screening, QC decision (PASS / REVIEW / INCOMPLETE) |
-| Platform | FastAPI + SQLAlchemy + PostgreSQL (28 tables, Alembic), Celery + Redis OCR workers, private document storage (local or S3, optional encryption at rest), cookie sessions with server-side revocation, RBAC with object-level checks, audit log |
+| Platform | FastAPI + SQLAlchemy + PostgreSQL (30 tables, Alembic), Celery + Redis OCR workers, private document storage (local or S3, optional encryption at rest), cookie sessions with server-side revocation, RBAC with object-level checks, audit log |
 
 ## Quick start (Docker)
 

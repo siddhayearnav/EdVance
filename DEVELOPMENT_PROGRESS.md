@@ -19,7 +19,8 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 - Decisions: sanction (amount, rate, tenure, conditions) / reject, only by authorised managers and only after eligibility; disbursement scheduling.
 - Admin: users, managers, assignments and reassignment, loan products, checklist requirements, rules and QC tolerances, institutions and courses, audit logs, system health.
 - Analytics from live data: volumes, statuses, QC outcomes, processing time, manual review rate, trend, common errors, document types, OCR field accuracy.
-- Notifications and audit log throughout.
+- Notifications and audit log throughout. Student updates are also emailed (console or SMTP).
+- "Forgot password" for students with single-use emailed links.
 
 **QC engine (`backend/ai_engine`)**: ingestion validation, classification, OCR (Tesseract + OpenCV preprocessing; PaddleOCR adapter), per-type field extraction with evidence, completeness, cross-document validation with fuzzy matching, anomaly screening, decision logic with PASS safeguards (code path + DB constraint).
 
@@ -58,7 +59,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 - Classification and extraction are rule-based and tuned on synthetic documents. Accuracy on real scans (photos, regional languages, varied layouts) will be lower until patterns are extended and evaluated on real, consented data.
 - No external verification (credit bureau, DigiLocker, NSDL PAN, university APIs) by design; credit score is entered manually only with recorded consent.
 - No login rate limiting or account lockout yet; put a gateway limiter in front of `/api/auth/login`.
-- No email/SMS delivery: notifications are in-app only.
+- Email goes to students only and has not been tested with a real provider. No SMS.
 - No frontend unit/E2E test suite committed (the Playwright run above was ad hoc).
 - Admins cannot open the manager application detail page; they see applications through assignments, audit logs and analytics.
 - Next.js rewrites read `BACKEND_URL` at build time; rebuild the frontend image when the API address changes.
@@ -69,7 +70,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 2. Add login rate limiting and lockout, plus CSRF tokens if the cookie policy is relaxed from SameSite=Lax.
 3. Commit a Playwright E2E suite based on the ad hoc run (student submit → manager verify → decision).
 4. Evaluate OCR and extraction on a representative anonymised document set; add more layouts and Hindi support (`tesseract-ocr-hin`).
-5. Email notifications adapter; admin read-only application view.
+5. Admin read-only application view.
 
 ## Continuing development
 

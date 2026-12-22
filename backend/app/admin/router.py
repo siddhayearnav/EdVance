@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.applications.serializers import jv, row
 from app.audit.service import record_audit
+from app.auth.password_reset import void_reset_links
 from app.auth.router import validate_password_strength
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -134,6 +135,7 @@ def update_user(user_id: uuid.UUID, body: UserUpdate, request: Request, admin: U
     if body.new_password:
         u.password_hash = hash_password(body.new_password)
         changes["password"] = "reset"
+        void_reset_links(db, u.id)
     if body.is_active is False or body.new_password:
         for s in db.scalars(select(UserSession).where(UserSession.user_id == u.id, UserSession.revoked_at.is_(None))):
             s.revoked_at = datetime.now(timezone.utc)

@@ -9,6 +9,10 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgresql+psy
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-for-hs256-signing"
 os.environ["QC_EXECUTION_MODE"] = "inline"
 os.environ["ENVIRONMENT"] = "test"
+# Never send real email from tests, whatever the developer's .env says; tests deliver the outbox themselves
+os.environ["EMAIL_BACKEND"] = "console"
+os.environ["EMAIL_POLL_SECONDS"] = "0"
+os.environ["APP_BASE_URL"] = "http://localhost:3000"
 _storage = tempfile.mkdtemp(prefix="edvance-test-storage-")
 os.environ["STORAGE_LOCAL_ROOT"] = _storage
 

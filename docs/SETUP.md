@@ -45,8 +45,23 @@ Important optional settings:
 | `OCR_ENGINE` | `tesseract` | `tesseract` or `paddle` (see OCR_WORKERS.md) |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | Only needed if the browser calls the API directly |
+| `EMAIL_BACKEND` | `console` | `console`, `smtp` or `off` (see Email below) |
+| `APP_BASE_URL` | `http://localhost:3000` | Public address of the web app, used for links in email |
+| `PASSWORD_RESET_EXPIRE_MINUTES` | `60` | How long a "forgot password" link works |
 | `SEED_ADMIN_PASSWORD`, `SEED_MANAGER_PASSWORD` | generated | Demo staff passwords used by the seed script |
 | `BACKEND_URL` (frontend) | `http://localhost:8000` | Where Next.js proxies `/api/*`. Read at **build** time. |
+
+### Email
+
+Students are emailed every update they get in the app, plus password reset links. Staff notifications stay in the app.
+
+- `EMAIL_BACKEND=console` (default) sends nothing. Each message is written to the API log, so to try "Forgot password" locally, copy the link from there (`docker compose logs api`).
+- `EMAIL_BACKEND=smtp` sends through any provider that offers SMTP. Set `EMAIL_FROM` (an address the provider lets you send from), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME` and `SMTP_PASSWORD`. `SMTP_SECURITY` is `starttls` (default, port 587), `ssl` (port 465) or `none`.
+- `EMAIL_BACKEND=off` keeps updates in the app only. "Forgot password" then sends nothing, so an administrator has to reset passwords.
+
+Messages wait in the `email_outbox` table and are sent by the API process, normally within a few seconds. A failed message is retried for about half an hour, then marked `failed` with the reason in `last_error`.
+
+With `smtp`, the demo applicants from `seed_demo.py` have made-up addresses, so do not load them on a server that sends real email.
 
 ## 2. Database
 
@@ -114,4 +129,5 @@ cd frontend && npx tsc --noEmit && npm run build
 - Use a managed PostgreSQL with backups, and S3 (private bucket, server-side encryption) or encrypted local volumes for documents.
 - Run workers separately from the API and size their concurrency to CPU cores (OCR is CPU-bound).
 - Rotate `SECRET_KEY` to invalidate every session.
+- Set `EMAIL_BACKEND` to `smtp` or `off` and `APP_BASE_URL` to the https address. The app refuses to start with `console`, which would write reset links to the logs.
 - Put a rate limiter (reverse proxy or gateway) in front of `/api/auth/login`; the app does not implement one yet.

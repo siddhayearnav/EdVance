@@ -2,17 +2,19 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit
+from app.auth.password_reset import claim_token, send_reset_link, void_reset_links
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_session, get_current_user
-from app.core.errors import Conflict, TooManyRequests, Unauthorized
+from app.core.errors import BadRequest, Conflict, TooManyRequests, Unauthorized
 from app.core.security import create_session_token, hash_password, verify_password
+from app.mail.service import queue_email
 from app.models import AuditLog, LoanManager, Role, Student, User, UserSession
 from app.models.enums import RoleName
 
@@ -24,6 +26,8 @@ def validate_password_strength(v: str) -> str:
         raise ValueError("Password must be at least 8 characters")
     if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
         raise ValueError("Password must contain letters and numbers")
+    if len(v.encode("utf-8")) > 72:  # bcrypt's limit
+        raise ValueError("Password must be at most 72 characters")
     return v
 
 
@@ -125,7 +129,12 @@ def _check_login_throttle(db: Session, email: str, request: Request) -> None:
     settings = get_settings()
     since = datetime.now(timezone.utc) - timedelta(minutes=settings.login_failure_window_minutes)
     recent = select(func.count()).select_from(AuditLog).where(AuditLog.action == "auth.login_failed", AuditLog.created_at >= since)
-    by_email = db.scalar(recent.where(AuditLog.details["email"].astext == email))
+    by_email_stmt = recent.where(AuditLog.details["email"].astext == email)
+    # Failures from before a password reset no longer count against the account
+    last_reset = db.scalar(select(func.max(AuditLog.created_at)).where(AuditLog.action == "auth.password_reset", AuditLog.details["email"].astext == email, AuditLog.created_at >= since))
+    if last_reset:
+        by_email_stmt = by_email_stmt.where(AuditLog.created_at > last_reset)
+    by_email = db.scalar(by_email_stmt)
     ip = request.client.host if request.client else None
     by_ip = db.scalar(recent.where(AuditLog.ip_address == ip)) if ip else 0
     if by_email >= settings.login_max_failures_per_email or by_ip >= settings.login_max_failures_per_ip:
@@ -182,9 +191,59 @@ def change_password(body: ChangePasswordIn, request: Request, ctx=Depends(get_cu
     if not verify_password(body.current_password, user.password_hash):
         raise Unauthorized("Current password is incorrect")
     user.password_hash = hash_password(body.new_password)
+    void_reset_links(db, user.id)
     # revoke all other sessions
     for s in db.scalars(select(UserSession).where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None), UserSession.id != current.id)):
         s.revoked_at = datetime.now(timezone.utc)
     record_audit(db, actor=user, action="auth.password_changed", entity_type="user", entity_id=user.id, request=request)
+    db.commit()
+    return Response(status_code=204)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot_password(body: ForgotPasswordIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Email a reset link to a student. The answer is the same whether or not the account exists."""
+    settings = get_settings()
+    email = body.email.lower()
+    since = datetime.now(timezone.utc) - timedelta(minutes=settings.login_failure_window_minutes)
+    recent = select(func.count()).select_from(AuditLog).where(AuditLog.action == "auth.password_reset_requested", AuditLog.created_at >= since)
+    by_email = db.scalar(recent.where(AuditLog.details["email"].astext == email))
+    ip = request.client.host if request.client else None
+    by_ip = db.scalar(recent.where(AuditLog.ip_address == ip)) if ip else 0
+    if by_email >= settings.password_reset_max_per_email or by_ip >= settings.password_reset_max_per_ip:
+        raise TooManyRequests(
+            f"Too many password reset requests. Please wait {settings.login_failure_window_minutes} minutes and try again.",
+            details={"retry_after_minutes": settings.login_failure_window_minutes},
+        )
+    record_audit(db, actor=None, action="auth.password_reset_requested", entity_type="user", details={"email": email}, request=request)
+    db.commit()
+    background.add_task(send_reset_link, email)
+    return {"message": "If a student account uses this email, a reset link is on its way."}
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(max_length=128)
+    _pw = field_validator("new_password")(validate_password_strength)
+
+
+@router.post("/reset-password", status_code=204)
+def reset_password(body: ResetPasswordIn, request: Request, db: Session = Depends(get_db)):
+    user = claim_token(db, body.token)
+    if user is None:
+        raise BadRequest("This reset link has expired or was already used. Please request a new one.")
+    user.password_hash = hash_password(body.new_password)
+    void_reset_links(db, user.id)
+    for s in db.scalars(select(UserSession).where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))):
+        s.revoked_at = datetime.now(timezone.utc)
+    queue_email(db, user, "Your password was changed",
+                ["Your EDVANCE password was just changed and you were signed out on every device.",
+                 "If this was not you, reset your password again now and contact support."],
+                action=("Reset password", "/forgot-password"))
+    record_audit(db, actor=user, action="auth.password_reset", entity_type="user", entity_id=user.id, details={"email": user.email.lower()}, request=request)
     db.commit()
     return Response(status_code=204)
