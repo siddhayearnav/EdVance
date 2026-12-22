@@ -331,3 +331,51 @@ export interface LoanProductAdmin {
   max_tenure_months: number; moratorium_months: number; collateral_threshold: number | null; study_location: "domestic" | "abroad" | "any";
   is_active: boolean; created_at: string; updated_at: string;
 }
+
+export interface Payout {
+  id: string;
+  tranche_no: number;
+  amount: number;
+  payee: string;
+  scheduled_date: string;
+  status: "scheduled" | "released" | "cancelled";
+  reference: string | null;
+  paid_on: string | null;
+  cancel_reason: string | null;
+}
+
+export interface Decision {
+  id: string;
+  decision: "SANCTIONED" | "REJECTED";
+  sanctioned_amount: number | null;
+  interest_rate: number | null;
+  tenure_months: number | null;
+  conditions: string | null;
+  reason: string;
+  decided_by: string;
+  created_at: string;
+  disbursements?: Payout[];
+}
+
+export interface Installment {
+  number: number;
+  due_date: string;
+  payment: number;
+  principal: number;
+  interest: number;
+  balance: number;
+}
+
+export interface RepaymentPlan {
+  principal: number;
+  interest_rate: number;
+  tenure_months: number;
+  monthly_payment: number;
+  total_interest: number;
+  total_payment: number;
+  first_payment_date: string;
+  last_payment_date: string;
+  grace_months: number;
+  starts_after_course: boolean;
+  installments: Installment[];
+}
