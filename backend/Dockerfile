@@ -3,9 +3,9 @@ FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 
-# Tesseract OCR (+ English data) and the libraries OpenCV/PyMuPDF need at runtime.
+# Tesseract OCR (+ English and Hindi data) and the libraries OpenCV/PyMuPDF need at runtime.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng libglib2.0-0 libgl1 curl \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-osd libglib2.0-0 libgl1 curl \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

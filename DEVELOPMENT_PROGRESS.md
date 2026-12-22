@@ -55,7 +55,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 
 - **Docker images were not built or run here** (no Docker daemon in the development environment). `docker compose config` validates; everything else was run natively.
 - PaddleOCR and S3 adapters are implemented but untested.
-- Classification and extraction are rule-based and tuned on synthetic documents. Accuracy on real scans (photos, regional languages, varied layouts) will be lower until patterns are extended and evaluated on real, consented data.
+- Classification and extraction are rule-based and tuned on synthetic documents. Phone photos, Hindi and bilingual layouts are now covered by simulated samples (`python -m scripts.ocr_benchmark`), but accuracy on real paper is still unmeasured, and other regional languages and handwriting are not supported.
 - No external verification (credit bureau, DigiLocker, NSDL PAN, university APIs) by design; credit score is entered manually only with recorded consent.
 - No login rate limiting or account lockout yet; put a gateway limiter in front of `/api/auth/login`.
 - No email/SMS delivery: notifications are in-app only.
@@ -68,7 +68,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 1. Build and run the Docker stack on a machine with Docker; fix anything that differs from the native run.
 2. Add login rate limiting and lockout, plus CSRF tokens if the cookie policy is relaxed from SameSite=Lax.
 3. Commit a Playwright E2E suite based on the ad hoc run (student submit → manager verify → decision).
-4. Evaluate OCR and extraction on a representative anonymised document set; add more layouts and Hindi support (`tesseract-ocr-hin`).
+4. Evaluate OCR and extraction on a representative anonymised document set; add more layouts and regional languages.
 5. Email notifications adapter; admin read-only application view.
 
 ## Continuing development

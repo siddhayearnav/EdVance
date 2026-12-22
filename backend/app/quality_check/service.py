@@ -309,7 +309,7 @@ def _run(report_id: str, force: set[str]) -> str:
                 try:
                     data = storage.load(version.storage_key)
                     result = process_document(
-                        data, version.mime_type, ocr_engine=settings.ocr_engine, dpi=settings.ocr_dpi, tesseract_cmd=settings.tesseract_cmd,
+                        data, version.mime_type, ocr_engine=settings.ocr_engine, dpi=settings.ocr_dpi, tesseract_cmd=settings.tesseract_cmd, ocr_languages=settings.ocr_languages,
                         classification_min_confidence=settings.classification_min_confidence, extraction_min_confidence=settings.extraction_min_confidence,
                         forced_type=doc.verified_type,
                     )

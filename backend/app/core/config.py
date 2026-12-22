@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     # OCR
     ocr_engine: str = "tesseract"  # tesseract | paddle
     tesseract_cmd: str | None = None
+    ocr_languages: str = "eng+hin"  # Tesseract packs, joined with +. English first: the Hindi pack misreads digits
     ocr_dpi: int = 200
 
     # QC thresholds

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -11,12 +12,66 @@ HONORIFICS = {"MR", "MRS", "MS", "MISS", "SHRI", "SMT", "KUM", "KUMARI", "DR", "
 MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
 
 
+HONORIFICS_HI = {"श्री", "श्रीमती", "सुश्री", "कुमारी", "डॉ", "स्व"}
+
+_DEVANAGARI_LETTER = re.compile(r"[\u0904-\u0939\u0958-\u0961]")
+_DEVANAGARI_DIGITS = {0x0966 + i: str(i) for i in range(10)}
+
+
+def has_devanagari(text: str | None) -> bool:
+    return bool(text and _DEVANAGARI_LETTER.search(text))
+
+
+def ascii_digits(text: str) -> str:
+    """Hindi documents may print numbers as ०-९; everything downstream expects 0-9."""
+    return text.translate(_DEVANAGARI_DIGITS)
+
+
 def normalize_name(name: str | None) -> str | None:
+    """Upper-case the name and drop titles. A Hindi name stays in Hindi: spelling it in English would be a guess."""
     if not name:
         return None
+    if has_devanagari(name):
+        s = re.sub(r"[^\u0900-\u0963\s]", " ", unicodedata.normalize("NFC", name))
+        return " ".join(t for t in s.split() if t not in HONORIFICS_HI) or None
     s = re.sub(r"[^A-Za-z\s]", " ", name).upper()
     tokens = [t for t in s.split() if t not in HONORIFICS]
     return " ".join(tokens) or None
+
+
+_CONSONANTS_HI = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ",
+                          "k k g g n c c j j n t t d d n t t d d n p p b b m i r l v s s s h l".split()))
+_VOWELS_HI = {"इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri", "ए": "e", "ऐ": "i", "ओ": "o", "औ": "u",
+              "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "i", "ो": "o", "ौ": "u", "ं": "n", "ँ": "n"}
+
+
+def _sound(word: str) -> str:
+    """A rough sound key that Hindi and English spellings of the same name share, e.g. राजेश / RAJESH -> rjes.
+
+    The vowel 'a' is dropped because Hindi does not write it consistently, and aspirated letters are
+    merged. The key is therefore only good enough to say "probably the same name", never "the same".
+    """
+    if has_devanagari(word):
+        out = "".join(_CONSONANTS_HI.get(c) or _VOWELS_HI.get(c, "") for c in unicodedata.normalize("NFD", word))
+    else:
+        out = word.lower()
+        for old, new in (("ee", "i"), ("oo", "u"), ("x", "ks"), ("ph", "p"), ("ck", "k"), ("w", "v"), ("z", "j"), ("f", "p"), ("q", "k"), ("y", "i")):
+            out = out.replace(old, new)
+        out = re.sub(r"(?<=[bcdgjkpst])h", "", out).replace("a", "")
+    return re.sub(r"(.)\1+", r"\1", out)
+
+
+CROSS_SCRIPT_MAX = 0.96  # below the default name_pass tolerance: a match by sound always goes to a person
+
+
+def _cross_script_similarity(a: str, b: str) -> float:
+    ka, kb = [k for k in map(_sound, a.split()) if k], [k for k in map(_sound, b.split()) if k]
+    if not ka or not kb:
+        return 0.0
+    short, long_ = sorted((ka, kb), key=len)
+    # Every part of the shorter name must have a counterpart, so a shared surname alone is not a match.
+    worst = min(max(fuzz.ratio(s, l) for l in long_) for s in short) / 100
+    return round(min(worst, CROSS_SCRIPT_MAX, 0.85 if len(short) == 1 < len(long_) else 1.0), 3)
 
 
 def name_similarity(a: str | None, b: str | None) -> float:
@@ -26,6 +81,8 @@ def name_similarity(a: str | None, b: str | None) -> float:
         return 0.0
     if na == nb:
         return 1.0
+    if has_devanagari(na) != has_devanagari(nb):
+        return _cross_script_similarity(na, nb)
     ta, tb = na.split(), nb.split()
     # Initials handling: "R KUMAR" vs "RAHUL KUMAR"
     def expand(short: list[str], long: list[str]) -> list[str]:
@@ -76,7 +133,7 @@ def parse_amount(value: str | None) -> Decimal | None:
     """Parse Indian/International money strings: 'Rs. 4,50,000', '₹ 12.5 lakh', 'INR 1,20,000/-'."""
     if value is None:
         return None
-    s = str(value).lower().replace("₹", " ").replace("inr", " ").replace("rs.", " ").replace("rs", " ")
+    s = str(value).lower().replace("₹", " ").replace("रु.", " ").replace("रु", " ").replace("inr", " ").replace("rs.", " ").replace("rs", " ")
     s = s.replace("/-", " ").strip()
     mult = Decimal(1)
     if re.search(r"\b(lakh|lakhs|lac|lacs)\b", s):
