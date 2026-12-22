@@ -11,7 +11,7 @@ import { EmptyState, LoadingBlock, Pagination } from "@/components/common";
 import { APP_STATUS_OPTIONS, AppStatusBadge, QCBadge } from "@/components/status";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage, qs } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { applicationsHref, useAuth } from "@/lib/auth";
 import { date, money } from "@/lib/utils";
 import type { ApplicationSummary, Paged } from "@/types";
 
@@ -78,7 +78,7 @@ export function ApplicationsTable({ fixedStatus, fixedAssigned, showFilters = tr
             <TableBody>
               {data.items.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="font-medium"><Link className="hover:underline" href={`/manager/applications/${a.id}${linkSuffix}`}>{a.reference_no}</Link></TableCell>
+                  <TableCell className="font-medium"><Link className="hover:underline" href={`${applicationsHref(user?.role)}/${a.id}${linkSuffix}`}>{a.reference_no}</Link></TableCell>
                   <TableCell>{a.applicant_name}</TableCell>
                   <TableCell><div className="max-w-[240px] truncate">{a.course_name}</div><div className="max-w-[240px] truncate text-xs text-muted-foreground">{a.institution_name}</div></TableCell>
                   <TableCell className="text-right tabular">{money(a.requested_amount)}</TableCell>
@@ -91,7 +91,7 @@ export function ApplicationsTable({ fixedStatus, fixedAssigned, showFilters = tr
                       {user?.role === "loan_manager" && !a.assigned_manager && !["SANCTIONED", "REJECTED", "WITHDRAWN"].includes(a.status) && (
                         <Button size="sm" variant="outline" onClick={() => claim(a)}><UserPlus /> Assign to me</Button>
                       )}
-                      <Button size="sm" variant="ghost" asChild><Link href={`/manager/applications/${a.id}${linkSuffix}`}>Open</Link></Button>
+                      <Button size="sm" variant="ghost" asChild><Link href={`${applicationsHref(user?.role)}/${a.id}${linkSuffix}`}>Open</Link></Button>
                     </div>
                   </TableCell>
                 </TableRow>

@@ -12,6 +12,7 @@ import { EmptyState, KeyValue } from "@/components/common";
 import { CheckBadge, ConfidencePill, QCBadge, SeverityBadge } from "@/components/status";
 import { ReasonDialog } from "@/components/manager/reason-dialog";
 import { api } from "@/lib/api";
+import { applicationsHref, useAuth } from "@/lib/auth";
 import { cn, datetime, titleCase } from "@/lib/utils";
 import type { Application, QCReport, RiskFlag, ValidationResult } from "@/types";
 
@@ -20,6 +21,8 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 export function QCReportPanel({ app, report, canAct, onChange }: { app: Application; report: QCReport | null; canAct: boolean; onChange: () => void }) {
+  const { user } = useAuth();
+  const documentsHref = `${applicationsHref(user?.role)}/${app.id}/documents`;
   const [resolving, setResolving] = useState<{ item: ValidationResult; resolution: "confirmed" | "overridden" } | null>(null);
   const [flagging, setFlagging] = useState<{ flag: RiskFlag; status: "dismissed" | "confirmed" } | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
@@ -109,7 +112,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
               <TableBody>
                 {(report.summary.documents_received || []).map((d) => (
                   <TableRow key={d.document_id}>
-                    <TableCell><Link className="hover:underline" href={`/manager/applications/${app.id}/documents/${d.document_id}`}>{d.label}</Link></TableCell>
+                    <TableCell><Link className="hover:underline" href={`${documentsHref}/${d.document_id}`}>{d.label}</Link></TableCell>
                     <TableCell>{d.processing_ok ? <span className="flex items-center gap-1.5">{titleCase(d.type)}{d.type !== d.declared_type && <span title={`Uploaded as ${d.declared_type}`}><ArrowRightLeft className="size-3.5 text-warning" /></span>}</span> : <Badge variant="danger">Processing failed</Badge>}</TableCell>
                     <TableCell><ConfidencePill value={d.confidence} /></TableCell>
                   </TableRow>
@@ -169,7 +172,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
                     <TableCell className="text-sm">{CATEGORY_LABEL[r.category] || r.category}</TableCell>
                     <TableCell><CheckBadge status={r.status} /></TableCell>
                     <TableCell><SeverityBadge severity={r.severity} /></TableCell>
-                    <TableCell className="min-w-[240px] text-sm"><p>{r.explanation}</p>{r.suggested_action && <p className="mt-1 text-xs text-muted-foreground">→ {r.suggested_action}</p>}{r.document_ids.length > 0 && <p className="mt-1 text-xs">{r.document_ids.map((id) => <Link key={id} className="mr-2 text-primary hover:underline" href={`/manager/applications/${app.id}/documents/${id}`}>{docName(id)}</Link>)}</p>}</TableCell>
+                    <TableCell className="min-w-[240px] text-sm"><p>{r.explanation}</p>{r.suggested_action && <p className="mt-1 text-xs text-muted-foreground">→ {r.suggested_action}</p>}{r.document_ids.length > 0 && <p className="mt-1 text-xs">{r.document_ids.map((id) => <Link key={id} className="mr-2 text-primary hover:underline" href={`${documentsHref}/${id}`}>{docName(id)}</Link>)}</p>}</TableCell>
                     <TableCell><ResolveButtons item={r} /></TableCell>
                   </TableRow>
                 ))}
@@ -189,7 +192,7 @@ export function QCReportPanel({ app, report, canAct, onChange }: { app: Applicat
                   <div className="flex gap-2.5">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
                     <div>
-                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{titleCase(f.flag_type)} <SeverityBadge severity={f.severity} /> {f.document_id && <Link className="text-xs font-normal text-primary hover:underline" href={`/manager/applications/${app.id}/documents/${f.document_id}`}>{docName(f.document_id)}</Link>}</p>
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{titleCase(f.flag_type)} <SeverityBadge severity={f.severity} /> {f.document_id && <Link className="text-xs font-normal text-primary hover:underline" href={`${documentsHref}/${f.document_id}`}>{docName(f.document_id)}</Link>}</p>
                       <p className="text-sm text-muted-foreground">{f.description}</p>
                       {f.status !== "open" && <p className="mt-1 text-xs">{f.status === "dismissed" ? "Dismissed" : "Confirmed"}: {f.review_reason} · {f.reviewed_by}</p>}
                     </div>
