@@ -147,6 +147,10 @@ def test_production_refuses_unsafe_settings(monkeypatch):
     monkeypatch.setenv("COOKIE_SECURE", "true")
     monkeypatch.setenv("QC_EXECUTION_MODE", "celery")
     monkeypatch.setenv("CORS_ORIGINS", "https://loans.example")
+    monkeypatch.setenv("APP_BASE_URL", "https://loans.example")
+    monkeypatch.setenv("EMAIL_BACKEND", "smtp")
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("EMAIL_FROM", "no-reply@loans.example")
     assert Settings().is_production
 
 

@@ -15,7 +15,7 @@ Browser ──► Next.js (3000) ──/api/* proxy──► FastAPI API (8000) 
 | Module | Responsibility |
 |---|---|
 | `core` | settings, DB session, password hashing and session tokens, auth dependencies and object-level access, error model, storage abstraction |
-| `auth` | register (students), login, logout (server-side revocation), me, change password |
+| `auth` | register (students), login, logout (server-side revocation), me, change password, emailed single-use password reset links for students |
 | `students` | profile, catalog (products, institutions, document types, checklist) |
 | `applications` | create, multi-section update, submit, withdraw, status history; workflow state machine |
 | `documents` | upload (validated), list, detail, authorised preview/download streaming, replace (new immutable version), delete, reprocess |
@@ -24,7 +24,8 @@ Browser ──► Next.js (3000) ──/api/* proxy──► FastAPI API (8000) 
 | `eligibility` | rules engine, metrics, assessment runs |
 | `admin` | users, managers, assignments, products, checklist, rules, institutions/courses, audit logs, system health |
 | `analytics` | aggregates computed from live data |
-| `notifications`, `audit` | in-app notifications; append-only audit log writer |
+| `mail` | email outbox: queued in the same transaction as the change, delivered with retries by a background thread in the API |
+| `notifications`, `audit` | in-app notifications (students are also emailed); append-only audit log writer |
 
 ## QC engine (`backend/ai_engine`)
 
@@ -67,14 +68,14 @@ DRAFT / INCOMPLETE → WITHDRAWN
 
 Transitions are enforced in `applications/workflow.py` and recorded in `application_status_history`. Students can edit only in DRAFT and INCOMPLETE. New submissions are auto-assigned to the least-loaded available manager with free capacity.
 
-## Data model (28 tables, UUID primary keys)
+## Data model (30 tables, UUID primary keys)
 
 Identity: `roles`, `users`, `user_sessions`, `students`, `loan_managers`.
 Catalog/config: `institutions`, `courses`, `loan_products`, `loan_requirements`, `validation_rules`.
 Application: `applications` (with applicant snapshot), `co_applicants`, `academic_records`, `financial_details`.
 Documents: `documents`, `document_versions` (immutable; sha256, metadata, OCR text, classification), `extracted_document_data`, `document_verification_results`.
 QC and eligibility: `quality_check_reports`, `validation_results`, `risk_flags`, `eligibility_assessments`.
-Workflow: `application_assignments` (partial unique index: one active per application), `application_status_history`, `notifications`, `audit_logs`, `loan_sanctions`, `disbursements`.
+Workflow: `application_assignments` (partial unique index: one active per application), `application_status_history`, `notifications`, `email_outbox`, `audit_logs`, `loan_sanctions`, `disbursements`.
 
 ## Security model
 

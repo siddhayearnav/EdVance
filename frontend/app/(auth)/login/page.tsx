@@ -57,6 +57,7 @@ export default function LoginPage() {
             </button>
           </span>
         </Field>
+        <p className="text-right text-sm"><Link href="/forgot-password" className="font-bold text-brass hover:underline">Forgot password?</Link></p>
         <Button type="submit" size="lg" className="mt-2 w-full" loading={busy}>Sign in <ArrowRight /></Button>
       </form>
       <p className="mt-5 text-center text-sm text-muted-foreground">

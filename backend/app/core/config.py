@@ -6,7 +6,7 @@ No secrets are hard-coded. In development, values come from a `.env` file
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -32,6 +32,22 @@ class Settings(BaseSettings):
     login_max_failures_per_email: int = 5
     login_max_failures_per_ip: int = 20
     login_failure_window_minutes: int = 15
+
+    # Self-service password reset
+    password_reset_expire_minutes: int = 60
+    password_reset_max_per_email: int = 3  # requests allowed per login_failure_window_minutes
+    password_reset_max_per_ip: int = 20
+
+    # Email. console: write messages to the API log (no provider needed); smtp: send them; off: in-app only
+    email_backend: Literal["console", "smtp", "off"] = "console"
+    email_from: str = ""  # e.g. EDVANCE <no-reply@your-domain>
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: str = ""
+    email_poll_seconds: float = 3  # how often the API checks for email to send; 0 disables sending
+    app_base_url: str = "http://localhost:3000"  # public address of the web app, used for links in email
 
     # Redis / Celery
     redis_url: str = "redis://localhost:6379/0"
@@ -69,6 +85,18 @@ class Settings(BaseSettings):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
 
+    @field_validator("app_base_url")
+    @classmethod
+    def strip_trailing_slash(cls, v: str) -> str:
+        return v.rstrip("/")
+
+    @model_validator(mode="after")
+    def smtp_is_complete(self):
+        missing = [name for name, value in (("SMTP_HOST", self.smtp_host), ("EMAIL_FROM", self.email_from)) if not value]
+        if self.email_backend == "smtp" and missing:
+            raise ValueError("EMAIL_BACKEND=smtp also needs " + " and ".join(missing))
+        return self
+
     @property
     def is_production(self) -> bool:
         return self.environment.strip().lower() == "production"
@@ -87,6 +115,10 @@ class Settings(BaseSettings):
             problems.append("SECRET_KEY still has the example value")
         if any(o.startswith("http://") and "localhost" not in o and "127.0.0.1" not in o for o in self.cors_origins) or "*" in self.cors_origins:
             problems.append("CORS_ORIGINS must list explicit https:// origins")
+        if self.email_backend == "console":
+            problems.append("EMAIL_BACKEND must be 'smtp' or 'off' (console writes password reset links to the logs)")
+        if not self.app_base_url.startswith("https://"):
+            problems.append("APP_BASE_URL must be the https:// address of the web app")
         if problems:
             raise ValueError("Unsafe production configuration: " + "; ".join(problems))
         return self
