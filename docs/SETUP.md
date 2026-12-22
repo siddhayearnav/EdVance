@@ -36,8 +36,8 @@ Important optional settings:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QC_EXECUTION_MODE` | `celery` | `celery` sends QC to workers; `inline` runs it in the API process (development and tests only). If the broker is unreachable the QC report is recorded as REVIEW, never PASS. |
-| `STORAGE_BACKEND` | `local` | `local` or `s3` |
+| `QC_EXECUTION_MODE` | `celery` | `celery` sends QC to workers; `inline` runs it in the API process (development, tests and [Vercel](VERCEL.md) only). If the broker is unreachable the QC report is recorded as REVIEW, never PASS. |
+| `STORAGE_BACKEND` | `local` | `local`, `s3` or `vercel_blob` |
 | `STORAGE_LOCAL_ROOT` | `./storage/private` | Must be outside any web root. Files are written 0600 in 0700 directories and only ever streamed through authorised API endpoints. |
 | `STORAGE_ENCRYPTION_KEY` | empty | Fernet key to encrypt documents at rest |
 | `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | | S3 adapter (requires `pip install boto3`). Keep the bucket private. |

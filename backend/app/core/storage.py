@@ -2,7 +2,7 @@
 
 Files are never stored in a web-served directory and are only ever streamed through an
 authorised API endpoint. `LocalStorage` is used in development; `S3Storage` is an adapter for
-any S3-compatible object store (AWS S3, MinIO, ...). If STORAGE_ENCRYPTION_KEY is set, file
+any S3-compatible object store (AWS S3, MinIO, ...); `VercelBlobStorage` uses a private Vercel Blob store. If STORAGE_ENCRYPTION_KEY is set, file
 bytes are encrypted at rest with Fernet (AES-128-CBC + HMAC-SHA256).
 """
 from __future__ import annotations
@@ -135,10 +135,48 @@ class S3Storage(DocumentStorage):  # pragma: no cover - requires external servic
             return False
 
 
+class VercelBlobStorage(DocumentStorage):
+    """Private Vercel Blob store. Credentials come from the store's connection to the Vercel project:
+    BLOB_STORE_ID plus the token Vercel adds to each request (see main.py), or BLOB_READ_WRITE_TOKEN."""
+
+    def _call(self, name: str, *args, **kwargs):
+        from vercel import blob
+        from vercel.blob import sync
+
+        try:
+            return getattr(sync, name)(*args, **kwargs)
+        except blob.BlobNotFoundError as exc:
+            raise StorageError("File not found in storage") from exc
+        except blob.BlobError as exc:
+            raise StorageError(str(exc)) from exc
+
+    def _put(self, key: str, data: bytes) -> None:
+        self._call("put_blob", key, data, access="private", content_type="application/octet-stream")
+
+    def _get(self, key: str) -> bytes:
+        return self._call("get_blob", key, access="private").body
+
+    def delete(self, key: str) -> None:
+        self._call("delete_blob", key)
+
+    def exists(self, key: str) -> bool:
+        from vercel import blob
+
+        try:
+            self._call("head_blob", key)
+            return True
+        except StorageError as exc:
+            if isinstance(exc.__cause__, blob.BlobNotFoundError):
+                return False
+            raise
+
+
 @lru_cache
 def get_storage() -> DocumentStorage:
     s = get_settings()
     cipher = _Cipher(s.storage_encryption_key)
     if s.storage_backend == "s3":
         return S3Storage(cipher)
+    if s.storage_backend == "vercel_blob":
+        return VercelBlobStorage(cipher)
     return LocalStorage(s.storage_root_path, cipher)

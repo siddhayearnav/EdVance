@@ -19,5 +19,6 @@ export interface SystemHealth {
 export function HealthBadge({ status }: { status: string }) {
   if (status === "ok") return <Badge variant="success"><CheckCircle2 className="size-3" /> Healthy</Badge>;
   if (status === "none_responding") return <Badge variant="warning"><CircleAlert className="size-3" /> No workers</Badge>;
+  if (status === "not_used") return <Badge variant="neutral">Not used</Badge>;
   return <Badge variant="danger"><XCircle className="size-3" /> Error</Badge>;
 }

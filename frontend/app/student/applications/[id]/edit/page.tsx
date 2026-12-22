@@ -153,7 +153,7 @@ export default function ApplicationForm() {
     setBusy(true);
     try {
       const res = await api.post<Application>(`/applications/${app.id}/submit`);
-      toast.success(`Application ${res.reference_no} submitted. Automated quality check started.`);
+      toast.success(`Application ${res.reference_no} submitted.`);
       router.push(`/student/applications/${app.id}`);
     } catch (e) {
       toast.error(errorMessage(e));
@@ -387,6 +387,7 @@ export default function ApplicationForm() {
         </div>
       )}
 
+      {step === 7 && busy && <p role="status" className="mt-6 text-sm text-muted-foreground">Submitting and checking your documents. This can take a minute, so please keep this page open.</p>}
       <div className="mt-6 flex items-center justify-between gap-3">
         <Button variant="outline" onClick={() => go(step - 1)} disabled={step === 1 || busy}><ChevronLeft /> Back</Button>
         {step < 7 ? (
