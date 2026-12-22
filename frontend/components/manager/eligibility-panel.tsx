@@ -10,12 +10,13 @@ import { Field } from "@/components/ui/label";
 import { Alert } from "@/components/ui/misc";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorText, KeyValue } from "@/components/common";
+import { PayoutsCard } from "@/components/manager/payouts-card";
 import { CheckBadge } from "@/components/status";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { datetime, money } from "@/lib/utils";
-import type { Application, Eligibility } from "@/types";
+import type { Application, Decision, Eligibility } from "@/types";
 
 const OUTCOME = {
   MEETS_CRITERIA: { label: "Meets configured criteria", variant: "success" as const },
@@ -120,15 +121,12 @@ export function EligibilityPanel({ app, canAct, onChange }: { app: Application; 
   );
 }
 
-interface Decision { decision: string; sanctioned_amount: number | null; interest_rate: number | null; tenure_months: number | null; conditions: string | null; reason: string; created_at: string; decided_by: string; disbursements?: { id: string; tranche_no: number; amount: number; payee: string; scheduled_date: string; status: string }[] }
-
 export function DecisionPanel({ app, canAct, onChange }: { app: Application; canAct: boolean; onChange: () => void }) {
   const { user } = useAuth();
   const { data: decision, reload } = useApi<Decision | null>(`/applications/${app.id}/decision`, [app.status]);
   const [form, setForm] = useState({ decision: "SANCTIONED", sanctioned_amount: String(app.requested_amount || ""), interest_rate: String(app.loan_product?.interest_rate ?? ""), tenure_months: String(app.tenure_months || app.loan_product?.max_tenure_months || ""), conditions: "", reason: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [disb, setDisb] = useState({ amount: "", payee: app.institution_name || "", scheduled_date: "" });
 
   async function submit() {
     if (!window.confirm(`Record final decision: ${form.decision}? This cannot be undone.`)) return;
@@ -148,16 +146,6 @@ export function DecisionPanel({ app, canAct, onChange }: { app: Application; can
       setBusy(false);
     }
   }
-  async function addDisbursement() {
-    try {
-      await api.post(`/applications/${app.id}/disbursements`, { amount: Number(disb.amount), payee: disb.payee, scheduled_date: disb.scheduled_date });
-      toast.success("Disbursement scheduled");
-      setDisb({ ...disb, amount: "", scheduled_date: "" });
-      reload();
-    } catch (e) {
-      toast.error(errorMessage(e));
-    }
-  }
 
   if (decision) {
     return (
@@ -166,25 +154,7 @@ export function DecisionPanel({ app, canAct, onChange }: { app: Application; can
           <CardHeader className="flex-row items-start justify-between"><div><CardTitle>Lending decision</CardTitle><CardDescription>Recorded by {decision.decided_by} · {datetime(decision.created_at)}</CardDescription></div><Badge variant={decision.decision === "SANCTIONED" ? "success" : "danger"} className="text-sm">{decision.decision}</Badge></CardHeader>
           <CardContent><KeyValue cols={3} items={[["Sanctioned amount", money(decision.sanctioned_amount)], ["Interest rate", decision.interest_rate !== null ? `${decision.interest_rate}%` : "—"], ["Tenure", decision.tenure_months ? `${decision.tenure_months} months` : "—"], ["Conditions", decision.conditions], ["Reason", decision.reason]]} /></CardContent>
         </Card>
-        {decision.decision === "SANCTIONED" && (
-          <Card>
-            <CardHeader><CardTitle>Disbursement schedule</CardTitle><CardDescription>Tranches paid to the institution</CardDescription></CardHeader>
-            <CardContent className="space-y-4">
-              {decision.disbursements?.length ? (
-                <Table><TableHeader><TableRow><TableHead>#</TableHead><TableHead>Amount</TableHead><TableHead>Payee</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-                  <TableBody>{decision.disbursements.map((d) => <TableRow key={d.id}><TableCell>{d.tranche_no}</TableCell><TableCell>{money(d.amount)}</TableCell><TableCell>{d.payee}</TableCell><TableCell>{d.scheduled_date}</TableCell><TableCell className="capitalize">{d.status}</TableCell></TableRow>)}</TableBody></Table>
-              ) : <p className="text-sm text-muted-foreground">No disbursements scheduled.</p>}
-              {user?.can_record_decisions && (
-                <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
-                  <Field label="Amount (₹)"><Input type="number" value={disb.amount} onChange={(e) => setDisb({ ...disb, amount: e.target.value })} /></Field>
-                  <Field label="Payee"><Input value={disb.payee} onChange={(e) => setDisb({ ...disb, payee: e.target.value })} /></Field>
-                  <Field label="Date"><Input type="date" value={disb.scheduled_date} onChange={(e) => setDisb({ ...disb, scheduled_date: e.target.value })} /></Field>
-                  <Button variant="outline" onClick={addDisbursement} disabled={!disb.amount || !disb.scheduled_date}>Schedule tranche</Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
+        {decision.decision === "SANCTIONED" && <PayoutsCard app={app} decision={decision} onChange={reload} />}
       </div>
     );
   }

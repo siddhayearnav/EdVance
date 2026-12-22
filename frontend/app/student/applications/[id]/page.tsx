@@ -9,12 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/misc";
 import { KeyValue, LoadingBlock, PageHeader } from "@/components/common";
 import { AppStatusBadge, QCBadge } from "@/components/status";
+import { LoanPanel } from "@/components/student/loan-panel";
 import { DocumentManager } from "@/components/student/document-manager";
 import { ReasonDialog } from "@/components/manager/reason-dialog";
 import { useApi, usePolling } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { cn, datetime, money } from "@/lib/utils";
-import type { Application, QCReport } from "@/types";
+import type { Application, Decision, QCReport } from "@/types";
 
 // Mirrors STUDENT_WITHDRAWABLE in backend/app/applications/workflow.py
 const WITHDRAWABLE = ["DRAFT", "SUBMITTED", "INCOMPLETE", "MANUAL_REVIEW", "QC_CLEARED", "ELIGIBILITY_ASSESSED"];
@@ -32,7 +33,6 @@ function stageIndex(status: string): number {
 }
 
 interface HistoryRow { id: string; from_status: string | null; to_status: string; reason: string | null; changed_by: string | null; created_at: string }
-interface Decision { decision: string; sanctioned_amount: number | null; interest_rate: number | null; tenure_months: number | null; conditions: string | null; reason: string; created_at: string }
 
 export default function ApplicationStatusPage() {
   const { id } = useParams<{ id: string }>();
@@ -94,6 +94,7 @@ export default function ApplicationStatusPage() {
           ) : <>Reason: {decision.data.reason}</>}
         </Alert>
       )}
+      {decision.data?.decision === "SANCTIONED" && <LoanPanel applicationId={a.id} decision={decision.data} />}
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">

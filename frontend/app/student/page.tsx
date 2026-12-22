@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, Progress } from "@/components/ui/misc";
 import { EmptyState, LoadingBlock, PageHeader, StatCard } from "@/components/common";
 import { StepsIllustration } from "@/components/steps-illustration";
+import { LoanSummary } from "@/components/student/loan-panel";
 import { AppStatusBadge } from "@/components/status";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/lib/auth";
@@ -24,7 +25,7 @@ function nextStep(a: ApplicationSummary | undefined): { title: string; text: str
   switch (a.status) {
     case "DRAFT": return { title: `Finish step ${a.current_step} of 7`, text: `Draft updated ${date(a.updated_at)}.`, href: `${view}/edit`, cta: "Continue application" };
     case "INCOMPLETE": return { title: "Your action is needed", text: "Some documents or details need attention before review can continue.", href: view, cta: "Review and fix" };
-    case "SANCTIONED": return { title: "Loan sanctioned", text: "Your application has been sanctioned.", href: view, cta: "View application", done: true };
+    case "SANCTIONED": return { title: "Loan sanctioned", text: "See your payouts and repayment plan.", href: view, cta: "View loan", done: true };
     case "REJECTED": case "WITHDRAWN": return { title: "Application closed", text: "You can start a new application at any time.", href: "/student/applications/new", cta: "New application", done: true };
     default: return { title: "Nothing to do right now", text: "We'll notify you as soon as your application moves forward.", href: view, cta: "View application", done: true };
   }
@@ -39,6 +40,7 @@ export default function StudentOverview() {
   const drafts = items.filter((a) => a.status === "DRAFT");
   const inReview = items.filter((a) => ["SUBMITTED", "PROCESSING", "MANUAL_REVIEW", "QC_CLEARED", "ELIGIBILITY_ASSESSED"].includes(a.status));
   const latest = [...items].sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""))[0];
+  const loan = items.filter((a) => a.status === "SANCTIONED").sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""))[0];
   const stage = latest ? STAGE[latest.status] ?? 0 : 0;
   const percent = Math.round((stage / STAGE_COUNT) * 100);
   const step = nextStep(latest);
@@ -73,6 +75,8 @@ export default function StudentOverview() {
           </Link>
         </div>
       </section>
+
+      {loan && <LoanSummary applicationId={loan.id} />}
 
       <div className="grid gap-3 sm:grid-cols-3 lg:gap-4">
         <StatCard label="Applications" value={items.length} hint={`${inReview.length} under review`} icon={FileText} />
