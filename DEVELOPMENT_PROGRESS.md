@@ -16,7 +16,8 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 - Quality check: Celery or inline execution, report history, discrepancy resolution (confirm/override with reason), anomaly flag review, complete-review gate, broker-failure fallback to REVIEW.
 - Manager verification: confirm / correct / add field, verify / reject document, confirm type, flag discrepancy, request replacement or additional documents, verification history.
 - Eligibility: 20 metrics, 11 operators, configurable rules with `when` conditions, advisory outcome, recommended amount.
-- Decisions: sanction (amount, rate, tenure, conditions) / reject, only by authorised managers and only after eligibility; disbursement scheduling.
+- Decisions: sanction (amount, rate, tenure, conditions) / reject, only by authorised managers and only after eligibility.
+- Payouts and repayment: schedule payouts, mark them paid or cancelled (records only, no money moves; the student is notified), and an estimated monthly repayment plan calculated from the approved amount, rate and tenure.
 - Admin: users, managers, assignments and reassignment, loan products, checklist requirements, rules and QC tolerances, institutions and courses, audit logs, system health.
 - Analytics from live data: volumes, statuses, QC outcomes, processing time, manual review rate, trend, common errors, document types, OCR field accuracy.
 - Notifications and audit log throughout. Student updates are also emailed (console or SMTP).
@@ -25,7 +26,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 **QC engine (`backend/ai_engine`)**: ingestion validation, classification, OCR (Tesseract + OpenCV preprocessing; PaddleOCR adapter), per-type field extraction with evidence, completeness, cross-document validation with fuzzy matching, anomaly screening, decision logic with PASS safeguards (code path + DB constraint).
 
 **Frontend (Next.js 16, `frontend`)**
-- Student: overview, applications list, new application, 7-step form, document checklist/upload/replace, live status tracking with QC feedback, notifications, profile.
+- Student: overview, applications list, new application, 7-step form, document checklist/upload/replace, live status tracking with QC feedback, loan payouts and repayment plan, notifications, profile.
 - Loan manager: overview, all applications, review queue, verification, QC reports, eligibility, decisions, analytics, application detail (overview / documents / QC / eligibility / decision / history), document verification page (preview left, extracted fields with confidence right).
 - Admin: overview, applications (read-only list, detail and document view), users, loan managers, assignments, document checklist, validation rules (eligibility + QC tolerances), loan products and institutions, analytics, audit logs, system monitoring, notifications.
 

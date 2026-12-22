@@ -1,6 +1,6 @@
 """Loan manager workflows: assignment, document verification, document requests and lending decisions."""
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 
@@ -16,6 +16,7 @@ from app.audit.service import record_audit
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_manager_profile, load_application_for_user, require_manager, require_staff
 from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
+from app.managers.repayment import build_repayment_plan, first_payment_date
 from app.models import (
     Application,
     ApplicationAssignment,
@@ -336,8 +337,75 @@ def get_decision(application_id: uuid.UUID, user: User = Depends(get_current_use
         return None
     decider = db.get(User, s.decided_by)
     out = {**row(s, ["id", "decision", "sanctioned_amount", "interest_rate", "tenure_months", "conditions", "reason", "created_at"]), "decided_by": decider.full_name}
-    out["disbursements"] = [row(d, ["id", "tranche_no", "amount", "payee", "scheduled_date", "status", "reference"]) for d in db.scalars(select(Disbursement).where(Disbursement.sanction_id == s.id).order_by(Disbursement.tranche_no))]
+    out["disbursements"] = [serialize_disbursement(d) for d in db.scalars(select(Disbursement).where(Disbursement.sanction_id == s.id).order_by(Disbursement.tranche_no))]
     return out
+
+
+@router.get("/applications/{application_id}/repayment-plan")
+def get_repayment_plan(application_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Estimated monthly plan for an approved loan, or null. Assumes the full approved amount is paid out."""
+    app = load_application_for_user(db, user, application_id)
+    s = _approved_terms(db, app)
+    if s is None:
+        return None
+    grace = app.loan_product.moratorium_months if app.loan_product else 0
+    first = first_payment_date(_india_date(s.created_at), app.course_start_date, app.course_duration_months, grace)
+    plan = build_repayment_plan(s.sanctioned_amount, s.interest_rate, s.tenure_months, first)
+    installments = [{k: jv(v) for k, v in i.items()} for i in plan.pop("installments")]
+    return {**{k: jv(v) for k, v in plan.items()}, "grace_months": grace,
+            "starts_after_course": bool(app.course_start_date and app.course_duration_months), "installments": installments}
+
+
+# ------------------------------------------------------------------ payouts (records only; no money is moved)
+
+INDIA = timezone(timedelta(hours=5, minutes=30))
+
+
+def _india_date(at: datetime) -> date:
+    return at.astimezone(INDIA).date()
+
+
+def _approved_terms(db: Session, app: Application) -> LoanSanction | None:
+    if app.status != ApplicationStatus.SANCTIONED.value:
+        return None
+    return db.scalar(select(LoanSanction).where(LoanSanction.application_id == app.id, LoanSanction.decision == "SANCTIONED").order_by(LoanSanction.created_at.desc()))
+
+
+def serialize_disbursement(d: Disbursement) -> dict:
+    return {**row(d, ["id", "tranche_no", "amount", "payee", "scheduled_date", "status", "reference"]),
+            "paid_on": d.meta.get("paid_on"), "cancel_reason": d.meta.get("cancel_reason")}
+
+
+def _loan_for_payouts(db: Session, user: User, application_id: uuid.UUID) -> tuple[Application, LoanSanction]:
+    """Authorise a payout change and lock the application."""
+    mgr = get_manager_profile(db, user)
+    if not mgr.can_record_decisions:
+        raise Forbidden("You are not authorised to manage disbursements")
+    # Row lock: serialises concurrent payout changes so totals, tranche numbers and statuses stay consistent
+    app = db.get(Application, application_id, with_for_update=True)
+    s = _approved_terms(db, app) if app else None
+    if s is None:
+        raise Conflict("Disbursements can only be managed for sanctioned loans")
+    # Only the manager who sanctioned the loan, or one who was assigned to the application, may manage payouts.
+    handled = s.decided_by == user.id or db.scalar(
+        select(ApplicationAssignment.id).where(ApplicationAssignment.application_id == app.id, ApplicationAssignment.manager_id == mgr.id).limit(1)
+    ) is not None
+    if not handled:
+        raise Forbidden("Only a manager who handled this application can manage its disbursements")
+    return app, s
+
+
+def _scheduled_payout(db: Session, sanction: LoanSanction, disbursement_id: uuid.UUID) -> Disbursement:
+    d = db.scalar(select(Disbursement).where(Disbursement.id == disbursement_id, Disbursement.sanction_id == sanction.id))
+    if d is None:
+        raise NotFound("Payout not found")
+    if d.status != "scheduled":
+        raise Conflict(f"This payout is already {'paid' if d.status == 'released' else d.status}")
+    return d
+
+
+def _notify_payout(db: Session, app: Application, title: str, message: str, category: str) -> None:
+    notify(db, app.student.user_id, title, message, category=category, link=f"/student/applications/{app.id}", application_id=app.id)
 
 
 class DisbursementIn(BaseModel):
@@ -349,20 +417,7 @@ class DisbursementIn(BaseModel):
 
 @router.post("/applications/{application_id}/disbursements", status_code=201)
 def schedule_disbursement(application_id: uuid.UUID, body: DisbursementIn, request: Request, user: User = Depends(require_manager), db: Session = Depends(get_db)):
-    mgr = get_manager_profile(db, user)
-    if not mgr.can_record_decisions:
-        raise Forbidden("You are not authorised to schedule disbursements")
-    # Row lock: serialises concurrent disbursements so the total and tranche numbers stay consistent
-    app = db.get(Application, application_id, with_for_update=True)
-    if app is None or app.status != ApplicationStatus.SANCTIONED.value:
-        raise Conflict("Disbursements can only be scheduled for sanctioned loans")
-    s = db.scalar(select(LoanSanction).where(LoanSanction.application_id == app.id, LoanSanction.decision == "SANCTIONED").order_by(LoanSanction.created_at.desc()))
-    # Only the manager who sanctioned the loan, or one who was assigned to the application, may schedule payouts.
-    handled = s.decided_by == user.id or db.scalar(
-        select(ApplicationAssignment.id).where(ApplicationAssignment.application_id == app.id, ApplicationAssignment.manager_id == mgr.id).limit(1)
-    ) is not None
-    if not handled:
-        raise Forbidden("Only a manager who handled this application can schedule its disbursements")
+    app, s = _loan_for_payouts(db, user, application_id)
     all_tranches = db.scalars(select(Disbursement).where(Disbursement.sanction_id == s.id)).all()
     existing = [d for d in all_tranches if d.status != "cancelled"]
     if sum((d.amount for d in existing), Decimal(0)) + body.amount > s.sanctioned_amount:
@@ -372,8 +427,46 @@ def schedule_disbursement(application_id: uuid.UUID, body: DisbursementIn, reque
     d = Disbursement(sanction_id=s.id, tranche_no=next_no, amount=body.amount, payee=body.payee, scheduled_date=body.scheduled_date, reference=body.reference, recorded_by=user.id)
     db.add(d)
     record_audit(db, actor=user, action="disbursement.schedule", entity_type="application", entity_id=app.id, details={"amount": body.amount, "payee": body.payee}, request=request)
+    _notify_payout(db, app, "Payout scheduled", f"Payout {next_no} of Rs {body.amount:,.0f} to {body.payee} is scheduled for {body.scheduled_date:%d %b %Y}.", "info")
     db.commit()
-    return row(d, ["id", "tranche_no", "amount", "payee", "scheduled_date", "status", "reference"])
+    return serialize_disbursement(d)
+
+
+class PaidIn(BaseModel):
+    paid_on: date
+    reference: str | None = Field(None, max_length=64)
+
+
+@router.post("/applications/{application_id}/disbursements/{disbursement_id}/mark-paid")
+def mark_disbursement_paid(application_id: uuid.UUID, disbursement_id: uuid.UUID, body: PaidIn, request: Request, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    """Record that a scheduled payout was made outside EDVANCE."""
+    app, s = _loan_for_payouts(db, user, application_id)
+    d = _scheduled_payout(db, s, disbursement_id)
+    if body.paid_on > _india_date(datetime.now(timezone.utc)):
+        raise BadRequest("The paid date cannot be in the future")
+    if body.paid_on < _india_date(s.created_at):
+        raise BadRequest("The paid date cannot be before the loan was sanctioned")
+    d.status, d.reference = "released", body.reference or d.reference
+    d.meta = {**d.meta, "paid_on": body.paid_on.isoformat()}
+    record_audit(db, actor=user, action="disbursement.paid", entity_type="application", entity_id=app.id,
+                 details={"disbursement_id": str(d.id), "tranche_no": d.tranche_no, "amount": d.amount, "paid_on": body.paid_on.isoformat(), "reference": d.reference}, request=request)
+    _notify_payout(db, app, "Payout paid", f"Payout {d.tranche_no} of Rs {d.amount:,.0f} was paid to {d.payee} on {body.paid_on:%d %b %Y}.", "success")
+    db.commit()
+    return serialize_disbursement(d)
+
+
+@router.post("/applications/{application_id}/disbursements/{disbursement_id}/cancel")
+def cancel_disbursement(application_id: uuid.UUID, disbursement_id: uuid.UUID, body: ReasonIn, request: Request, user: User = Depends(require_manager), db: Session = Depends(get_db)):
+    """Cancel a scheduled payout. Its amount becomes available to schedule again."""
+    app, s = _loan_for_payouts(db, user, application_id)
+    d = _scheduled_payout(db, s, disbursement_id)
+    d.status = "cancelled"
+    d.meta = {**d.meta, "cancel_reason": body.reason}
+    record_audit(db, actor=user, action="disbursement.cancel", entity_type="application", entity_id=app.id,
+                 details={"disbursement_id": str(d.id), "tranche_no": d.tranche_no, "amount": d.amount, "reason": body.reason}, request=request)
+    _notify_payout(db, app, "Payout cancelled", f"Payout {d.tranche_no} of Rs {d.amount:,.0f} to {d.payee} was cancelled. Reason: {body.reason}", "warning")
+    db.commit()
+    return serialize_disbursement(d)
 
 
 @router.get("/managers/me/overview")

@@ -30,6 +30,11 @@ export function date(v: string | null | undefined): string {
   return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/** Format a calendar date (YYYY-MM-DD) without shifting it across time zones. */
+export function day(v: string | null | undefined): string {
+  return date(v ? `${v}T00:00:00` : v);
+}
+
 export function datetime(v: string | null | undefined): string {
   if (!v) return "—";
   const d = new Date(v);
