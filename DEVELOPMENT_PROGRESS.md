@@ -27,7 +27,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 **Frontend (Next.js 16, `frontend`)**
 - Student: overview, applications list, new application, 7-step form, document checklist/upload/replace, live status tracking with QC feedback, notifications, profile.
 - Loan manager: overview, all applications, review queue, verification, QC reports, eligibility, decisions, analytics, application detail (overview / documents / QC / eligibility / decision / history), document verification page (preview left, extracted fields with confidence right).
-- Admin: overview, users, loan managers, assignments, document checklist, validation rules (eligibility + QC tolerances), loan products and institutions, analytics, audit logs, system monitoring, notifications.
+- Admin: overview, applications (read-only list, detail and document view), users, loan managers, assignments, document checklist, validation rules (eligibility + QC tolerances), loan products and institutions, analytics, audit logs, system monitoring, notifications.
 
 **Ops and docs**: Dockerfiles (API/worker with Tesseract, standalone Next.js), `docker-compose.yml` (db, redis, migrate+seed, api, scalable worker, web), `.env.example`, README, docs (setup, architecture, API, OCR workers), synthetic sample documents and a demo loader that drives the real API.
 
@@ -61,7 +61,6 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 - No login rate limiting or account lockout yet; put a gateway limiter in front of `/api/auth/login`.
 - Email goes to students only and has not been tested with a real provider. No SMS.
 - No frontend unit/E2E test suite committed (the Playwright run above was ad hoc).
-- Admins cannot open the manager application detail page; they see applications through assignments, audit logs and analytics.
 - Next.js rewrites read `BACKEND_URL` at build time; rebuild the frontend image when the API address changes.
 
 ## Next tasks
@@ -70,7 +69,6 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 2. Add login rate limiting and lockout, plus CSRF tokens if the cookie policy is relaxed from SameSite=Lax.
 3. Commit a Playwright E2E suite based on the ad hoc run (student submit → manager verify → decision).
 4. Evaluate OCR and extraction on a representative anonymised document set; add more layouts and Hindi support (`tesseract-ocr-hin`).
-5. Admin read-only application view.
 
 ## Continuing development
 

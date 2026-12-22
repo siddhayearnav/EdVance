@@ -64,6 +64,11 @@ export function useAuth() {
   return ctx;
 }
 
+/** Where staff open applications: managers work on them, administrators only read them. */
+export function applicationsHref(role: Role | undefined): string {
+  return role === "admin" ? "/admin/applications" : "/manager/applications";
+}
+
 export function homeFor(role: Role): string {
   return role === "student" ? "/student" : role === "loan_manager" ? "/manager" : "/admin";
 }

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { ArrowRightLeft, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -58,7 +59,7 @@ export default function AssignmentsPage() {
             <TableBody>
               {unassigned.data.items.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="font-medium">{a.reference_no}</TableCell>
+                  <TableCell className="font-medium"><Link className="hover:underline" href={`/admin/applications/${a.id}`}>{a.reference_no}</Link></TableCell>
                   <TableCell>{a.applicant_name ?? "—"}</TableCell>
                   <TableCell><AppStatusBadge status={a.status} /></TableCell>
                   <TableCell>{money(a.requested_amount)}</TableCell>
@@ -85,7 +86,7 @@ export default function AssignmentsPage() {
             <TableBody>
               {assignments.data.map((r) => (
                 <TableRow key={r.id} className={r.is_active ? undefined : "opacity-60"}>
-                  <TableCell className="font-medium">{r.reference_no}</TableCell>
+                  <TableCell className="font-medium"><Link className="hover:underline" href={`/admin/applications/${r.application_id}`}>{r.reference_no}</Link></TableCell>
                   <TableCell>{r.applicant_name ?? "—"}</TableCell>
                   <TableCell><AppStatusBadge status={r.application_status} /></TableCell>
                   <TableCell>{r.manager_name}</TableCell>

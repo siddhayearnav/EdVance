@@ -34,6 +34,7 @@ function fmt(v: unknown, unit?: string): string {
 
 export function EligibilityPanel({ app, canAct, onChange }: { app: Application; canAct: boolean; onChange: () => void }) {
   const { data, reload } = useApi<{ current: Eligibility | null; history: Eligibility[] }>(`/applications/${app.id}/eligibility`, [app.status]);
+  const { user } = useAuth();
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const ready = ["QC_CLEARED", "ELIGIBILITY_ASSESSED"].includes(app.status);
@@ -68,7 +69,7 @@ export function EligibilityPanel({ app, canAct, onChange }: { app: Application; 
               <Button onClick={run} loading={busy}><Play /> {cur ? "Re-run assessment" : "Run assessment"}</Button>
             </div>
           )}
-          {ready && !canAct && <p className="text-sm text-muted-foreground">Assign this application to yourself to run the assessment.</p>}
+          {ready && !canAct && user?.role !== "admin" && <p className="text-sm text-muted-foreground">Assign this application to yourself to run the assessment.</p>}
         </CardContent>
       </Card>
       {!cur ? (ready ? <Card><EmptyState title="Not assessed yet" /></Card> : null) : (
@@ -189,6 +190,7 @@ export function DecisionPanel({ app, canAct, onChange }: { app: Application; can
     );
   }
   if (app.status !== "ELIGIBILITY_ASSESSED") return <Card><EmptyState icon={Gavel} title="No decision yet" description="A lending decision can be recorded after the eligibility assessment." /></Card>;
+  if (user?.role === "admin") return <Card><EmptyState icon={Gavel} title="No decision yet" description="Waiting for the assigned officer to record the lending decision." /></Card>;
   if (!user?.can_record_decisions) return <Alert variant="info" title="Decision authority required">Only officers with decision authority can record the final lending decision. Ask an administrator to reassign this application to an authorised officer.</Alert>;
   if (!canAct) return <Alert variant="info">Assign this application to yourself to record a decision.</Alert>;
   const F = (k: keyof typeof form) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });
