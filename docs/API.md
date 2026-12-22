@@ -21,6 +21,8 @@ Validation errors return 422 with `details.fields`. Access to another user's app
 | POST | `/api/auth/logout` | Logout |
 | GET | `/api/auth/me` | Me |
 | POST | `/api/auth/change-password` | Change Password |
+| POST | `/api/auth/forgot-password` | Forgot Password (always 202; emails a link to active students) |
+| POST | `/api/auth/reset-password` | Reset Password (`token` from the emailed link, `new_password`) |
 
 ### students
 
@@ -86,7 +88,10 @@ Validation errors return 422 with `details.fields`. Access to another user's app
 | POST | `/api/applications/{application_id}/request-documents` | Request Documents |
 | POST | `/api/applications/{application_id}/decision` | Record Decision |
 | GET | `/api/applications/{application_id}/decision` | Get Decision |
+| GET | `/api/applications/{application_id}/repayment-plan` | Get Repayment Plan |
 | POST | `/api/applications/{application_id}/disbursements` | Schedule Disbursement |
+| POST | `/api/applications/{application_id}/disbursements/{disbursement_id}/mark-paid` | Mark Disbursement Paid |
+| POST | `/api/applications/{application_id}/disbursements/{disbursement_id}/cancel` | Cancel Disbursement |
 | GET | `/api/managers/me/overview` | Manager Overview |
 
 ### eligibility

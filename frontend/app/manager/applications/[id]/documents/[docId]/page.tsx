@@ -15,7 +15,7 @@ import { EmptyState, KeyValue, LoadingBlock, PageHeader } from "@/components/com
 import { CheckBadge, ConfidencePill, SeverityBadge } from "@/components/status";
 import { ReasonDialog } from "@/components/manager/reason-dialog";
 import { useApi } from "@/hooks/use-api";
-import { useAuth } from "@/lib/auth";
+import { applicationsHref, useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { bytes, cn, datetime, titleCase } from "@/lib/utils";
 import type { AppDocument, Application, ExtractedField, QCReport } from "@/types";
@@ -158,7 +158,7 @@ export default function DocumentVerificationPage() {
 
   return (
     <div>
-      <Link href={`/manager/applications/${a.id}?tab=documents`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${applicationsHref(user?.role)}/${a.id}?tab=documents`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> {a.reference_no} · {a.applicant_name}
       </Link>
       <PageHeader
@@ -294,7 +294,7 @@ export default function DocumentVerificationPage() {
                   <p className="mt-1 text-xs text-muted-foreground">{f.description}</p>
                 </div>
               ))}
-              <Link href={`/manager/applications/${a.id}?tab=qc`} className="inline-block text-sm text-primary hover:underline">Open full QC report</Link>
+              <Link href={`${applicationsHref(user?.role)}/${a.id}?tab=qc`} className="inline-block text-sm text-primary hover:underline">Open full QC report</Link>
             </CardContent>
           </Card>
 

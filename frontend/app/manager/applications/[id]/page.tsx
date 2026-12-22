@@ -17,7 +17,7 @@ import { DecisionPanel, EligibilityPanel } from "@/components/manager/eligibilit
 import { ReasonDialog } from "@/components/manager/reason-dialog";
 import { useApi, usePolling } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { applicationsHref, useAuth } from "@/lib/auth";
 import { bytes, date, datetime, money, titleCase } from "@/lib/utils";
 import type { Application, QCReport } from "@/types";
 
@@ -48,6 +48,7 @@ export default function ManagerApplicationDetail() {
   const a = app.data;
   const assignedToMe = a.assigned_manager?.user_id === user?.id;
   const canAct = assignedToMe;
+  const isAdmin = user?.role === "admin";
 
   async function claim() {
     try {
@@ -66,12 +67,13 @@ export default function ManagerApplicationDetail() {
         description={<span className="inline-flex flex-wrap items-center gap-2">{a.reference_no} <AppStatusBadge status={a.status} /> <QCBadge status={a.qc_status} /> {a.assigned_manager ? <span className="text-xs">Assigned to {a.assigned_manager.name}</span> : <Badge variant="warning">Unassigned</Badge>}</span>}
         actions={
           <>
-            {!a.assigned_manager && !["SANCTIONED", "REJECTED", "WITHDRAWN"].includes(a.status) && <Button variant="outline" onClick={claim}><UserPlus /> Assign to me</Button>}
+            {!isAdmin && !a.assigned_manager && !["SANCTIONED", "REJECTED", "WITHDRAWN"].includes(a.status) && <Button variant="outline" onClick={claim}><UserPlus /> Assign to me</Button>}
             {canAct && ["MANUAL_REVIEW", "QC_CLEARED", "ELIGIBILITY_ASSESSED"].includes(a.status) && <Button variant="outline" onClick={() => setRequestOpen(true)}><Mail /> Request documents</Button>}
           </>
         }
       />
-      {!canAct && a.assigned_manager && <Alert variant="info" className="mb-4">You can view this application. Actions are limited to the assigned officer ({a.assigned_manager.name}).</Alert>}
+      {isAdmin && <Alert variant="info" className="mb-4">Read-only view. Loan managers review and decide applications; you can change who handles this one under <Link href="/admin/assignments" className="font-medium underline">Assignments</Link>.</Alert>}
+      {!isAdmin && !canAct && a.assigned_manager && <Alert variant="info" className="mb-4">You can view this application. Actions are limited to the assigned officer ({a.assigned_manager.name}).</Alert>}
       {processing && <Alert variant="info" title="Quality check running" className="mb-4">Documents are being processed by the background workers. This page refreshes automatically.</Alert>}
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -122,7 +124,7 @@ export default function ManagerApplicationDetail() {
                       <TableCell><ConfidencePill value={d.classification_confidence} /></TableCell>
                       <TableCell><ConfidencePill value={d.current_version?.ocr_confidence} /></TableCell>
                       <TableCell><Badge variant={d.status === "VERIFIED" ? "success" : d.status === "FAILED" ? "danger" : d.status === "NEEDS_REVIEW" || d.status === "REPLACEMENT_REQUESTED" ? "warning" : "neutral"}>{titleCase(d.status.toLowerCase())}</Badge></TableCell>
-                      <TableCell className="text-right"><Button size="sm" asChild><Link href={`/manager/applications/${a.id}/documents/${d.id}`}><FileSearch /> Verify</Link></Button></TableCell>
+                      <TableCell className="text-right"><Button size="sm" asChild><Link href={`${applicationsHref(user?.role)}/${a.id}/documents/${d.id}`}><FileSearch /> {isAdmin ? "View" : "Verify"}</Link></Button></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

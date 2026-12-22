@@ -10,12 +10,13 @@ import { Field } from "@/components/ui/label";
 import { Alert } from "@/components/ui/misc";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorText, KeyValue } from "@/components/common";
+import { PayoutsCard } from "@/components/manager/payouts-card";
 import { CheckBadge } from "@/components/status";
 import { useApi } from "@/hooks/use-api";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { datetime, money } from "@/lib/utils";
-import type { Application, Eligibility } from "@/types";
+import type { Application, Decision, Eligibility } from "@/types";
 
 const OUTCOME = {
   MEETS_CRITERIA: { label: "Meets configured criteria", variant: "success" as const },
@@ -34,6 +35,7 @@ function fmt(v: unknown, unit?: string): string {
 
 export function EligibilityPanel({ app, canAct, onChange }: { app: Application; canAct: boolean; onChange: () => void }) {
   const { data, reload } = useApi<{ current: Eligibility | null; history: Eligibility[] }>(`/applications/${app.id}/eligibility`, [app.status]);
+  const { user } = useAuth();
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const ready = ["QC_CLEARED", "ELIGIBILITY_ASSESSED"].includes(app.status);
@@ -68,7 +70,7 @@ export function EligibilityPanel({ app, canAct, onChange }: { app: Application; 
               <Button onClick={run} loading={busy}><Play /> {cur ? "Re-run assessment" : "Run assessment"}</Button>
             </div>
           )}
-          {ready && !canAct && <p className="text-sm text-muted-foreground">Assign this application to yourself to run the assessment.</p>}
+          {ready && !canAct && user?.role !== "admin" && <p className="text-sm text-muted-foreground">Assign this application to yourself to run the assessment.</p>}
         </CardContent>
       </Card>
       {!cur ? (ready ? <Card><EmptyState title="Not assessed yet" /></Card> : null) : (
@@ -120,15 +122,12 @@ export function EligibilityPanel({ app, canAct, onChange }: { app: Application; 
   );
 }
 
-interface Decision { decision: string; sanctioned_amount: number | null; interest_rate: number | null; tenure_months: number | null; conditions: string | null; reason: string; created_at: string; decided_by: string; disbursements?: { id: string; tranche_no: number; amount: number; payee: string; scheduled_date: string; status: string }[] }
-
 export function DecisionPanel({ app, canAct, onChange }: { app: Application; canAct: boolean; onChange: () => void }) {
   const { user } = useAuth();
   const { data: decision, reload } = useApi<Decision | null>(`/applications/${app.id}/decision`, [app.status]);
   const [form, setForm] = useState({ decision: "SANCTIONED", sanctioned_amount: String(app.requested_amount || ""), interest_rate: String(app.loan_product?.interest_rate ?? ""), tenure_months: String(app.tenure_months || app.loan_product?.max_tenure_months || ""), conditions: "", reason: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [disb, setDisb] = useState({ amount: "", payee: app.institution_name || "", scheduled_date: "" });
 
   async function submit() {
     if (!window.confirm(`Record final decision: ${form.decision}? This cannot be undone.`)) return;
@@ -148,16 +147,6 @@ export function DecisionPanel({ app, canAct, onChange }: { app: Application; can
       setBusy(false);
     }
   }
-  async function addDisbursement() {
-    try {
-      await api.post(`/applications/${app.id}/disbursements`, { amount: Number(disb.amount), payee: disb.payee, scheduled_date: disb.scheduled_date });
-      toast.success("Disbursement scheduled");
-      setDisb({ ...disb, amount: "", scheduled_date: "" });
-      reload();
-    } catch (e) {
-      toast.error(errorMessage(e));
-    }
-  }
 
   if (decision) {
     return (
@@ -166,29 +155,12 @@ export function DecisionPanel({ app, canAct, onChange }: { app: Application; can
           <CardHeader className="flex-row items-start justify-between"><div><CardTitle>Lending decision</CardTitle><CardDescription>Recorded by {decision.decided_by} · {datetime(decision.created_at)}</CardDescription></div><Badge variant={decision.decision === "SANCTIONED" ? "success" : "danger"} className="text-sm">{decision.decision}</Badge></CardHeader>
           <CardContent><KeyValue cols={3} items={[["Sanctioned amount", money(decision.sanctioned_amount)], ["Interest rate", decision.interest_rate !== null ? `${decision.interest_rate}%` : "—"], ["Tenure", decision.tenure_months ? `${decision.tenure_months} months` : "—"], ["Conditions", decision.conditions], ["Reason", decision.reason]]} /></CardContent>
         </Card>
-        {decision.decision === "SANCTIONED" && (
-          <Card>
-            <CardHeader><CardTitle>Disbursement schedule</CardTitle><CardDescription>Tranches paid to the institution</CardDescription></CardHeader>
-            <CardContent className="space-y-4">
-              {decision.disbursements?.length ? (
-                <Table><TableHeader><TableRow><TableHead>#</TableHead><TableHead>Amount</TableHead><TableHead>Payee</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-                  <TableBody>{decision.disbursements.map((d) => <TableRow key={d.id}><TableCell>{d.tranche_no}</TableCell><TableCell>{money(d.amount)}</TableCell><TableCell>{d.payee}</TableCell><TableCell>{d.scheduled_date}</TableCell><TableCell className="capitalize">{d.status}</TableCell></TableRow>)}</TableBody></Table>
-              ) : <p className="text-sm text-muted-foreground">No disbursements scheduled.</p>}
-              {user?.can_record_decisions && (
-                <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
-                  <Field label="Amount (₹)"><Input type="number" value={disb.amount} onChange={(e) => setDisb({ ...disb, amount: e.target.value })} /></Field>
-                  <Field label="Payee"><Input value={disb.payee} onChange={(e) => setDisb({ ...disb, payee: e.target.value })} /></Field>
-                  <Field label="Date"><Input type="date" value={disb.scheduled_date} onChange={(e) => setDisb({ ...disb, scheduled_date: e.target.value })} /></Field>
-                  <Button variant="outline" onClick={addDisbursement} disabled={!disb.amount || !disb.scheduled_date}>Schedule tranche</Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
+        {decision.decision === "SANCTIONED" && <PayoutsCard app={app} decision={decision} onChange={reload} />}
       </div>
     );
   }
   if (app.status !== "ELIGIBILITY_ASSESSED") return <Card><EmptyState icon={Gavel} title="No decision yet" description="A lending decision can be recorded after the eligibility assessment." /></Card>;
+  if (user?.role === "admin") return <Card><EmptyState icon={Gavel} title="No decision yet" description="Waiting for the assigned officer to record the lending decision." /></Card>;
   if (!user?.can_record_decisions) return <Alert variant="info" title="Decision authority required">Only officers with decision authority can record the final lending decision. Ask an administrator to reassign this application to an authorised officer.</Alert>;
   if (!canAct) return <Alert variant="info">Assign this application to yourself to record a decision.</Alert>;
   const F = (k: keyof typeof form) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });

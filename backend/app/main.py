@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.documents.router import router as documents_router
 from app.eligibility.router import router as eligibility_router
+from app.mail.sender import email_sender
 from app.managers.router import router as managers_router
 from app.notifications.router import router as notifications_router
 from app.quality_check.router import router as qc_router
@@ -23,6 +24,7 @@ app = FastAPI(
     title="EDVANCE API",
     version="1.0.0",
     description="AI-powered education loan management and quality assurance. A QC PASS is not a loan approval; lending decisions are recorded only by authorised staff.",
+    lifespan=email_sender,
     # Interactive API docs are a development aid; they are not published in production.
     docs_url=None if settings.is_production else "/api/docs",
     openapi_url=None if settings.is_production else "/api/openapi.json",
