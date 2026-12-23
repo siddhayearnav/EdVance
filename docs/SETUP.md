@@ -40,7 +40,7 @@ Important optional settings:
 | `STORAGE_BACKEND` | `local` | `local` or `s3` |
 | `STORAGE_LOCAL_ROOT` | `./storage/private` | Must be outside any web root. Files are written 0600 in 0700 directories and only ever streamed through authorised API endpoints. |
 | `STORAGE_ENCRYPTION_KEY` | empty | Fernet key to encrypt documents at rest |
-| `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | | S3 adapter (requires `pip install boto3`). Keep the bucket private. |
+| `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | | S3 adapter, not yet tested against a real bucket. Keep the bucket private. |
 | `MAX_UPLOAD_MB` | `10` | Per-file upload limit |
 | `OCR_ENGINE` | `tesseract` | `tesseract` or `paddle` (see OCR_WORKERS.md) |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
@@ -130,4 +130,4 @@ cd frontend && npx tsc --noEmit && npm run build
 - Run workers separately from the API and size their concurrency to CPU cores (OCR is CPU-bound).
 - Rotate `SECRET_KEY` to invalidate every session.
 - Set `EMAIL_BACKEND` to `smtp` or `off` and `APP_BASE_URL` to the https address. The app refuses to start with `console`, which would write reset links to the logs.
-- Put a rate limiter (reverse proxy or gateway) in front of `/api/auth/login`; the app does not implement one yet.
+- The app limits failed sign-ins (`LOGIN_MAX_FAILURES_PER_EMAIL`, `LOGIN_MAX_FAILURES_PER_IP`, `LOGIN_FAILURE_WINDOW_MINUTES`). For general request limits, add a rate limiter at the reverse proxy or gateway.

@@ -1,6 +1,6 @@
 # Development progress
 
-_Last updated: 10 Dec 2026_
+_Last updated: 23 Dec 2026_
 
 ## Status
 
@@ -9,7 +9,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 ## Completed features
 
 **Backend (FastAPI, `backend/app`)**
-- Auth: student registration, login/logout with httpOnly cookie sessions and server-side revocation, change password, bcrypt hashing.
+- Auth: student registration, login/logout with httpOnly cookie sessions and server-side revocation, change password, bcrypt hashing. Failed sign-ins are throttled per email and per IP address.
 - RBAC with object-level checks (students: own data only; managers: write only assigned applications; admins: read all, configure system; decision authority flag for sanctions).
 - Applications: create (max 3 open), 7-section update, completeness validation before submit, submit, withdraw, status history, workflow state machine.
 - Documents: validated upload, immutable versions, replace, delete, authorised streaming preview/download (audited), reprocess.
@@ -55,19 +55,19 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 
 ## Known issues and limitations
 
-- **Docker images were not built or run here** (no Docker daemon in the development environment). `docker compose config` validates; everything else was run natively.
+- The Docker stack has been run on a Windows laptop (13 Dec 2026): all five containers were healthy and sign-in worked as admin, manager and student. Package downloads timed out during that build, so the backend image reused packages from earlier images. A build from scratch has not been repeated since.
 - PaddleOCR and S3 adapters are implemented but untested.
 - Classification and extraction are rule-based and tuned on synthetic documents. Accuracy on real scans (photos, regional languages, varied layouts) will be lower until patterns are extended and evaluated on real, consented data.
 - No external verification (credit bureau, DigiLocker, NSDL PAN, university APIs) by design; credit score is entered manually only with recorded consent.
-- No login rate limiting or account lockout yet; put a gateway limiter in front of `/api/auth/login`.
+- Sign-in throttling is temporary (5 failures per email or 20 per IP address in 15 minutes by default). There is no permanent account lockout.
 - Email goes to students only and has not been tested with a real provider. No SMS.
 - No frontend unit/E2E test suite committed (the Playwright run above was ad hoc).
 - Next.js rewrites read `BACKEND_URL` at build time; rebuild the frontend image when the API address changes.
 
 ## Next tasks
 
-1. Build and run the Docker stack on a machine with Docker; fix anything that differs from the native run.
-2. Add login rate limiting and lockout, plus CSRF tokens if the cookie policy is relaxed from SameSite=Lax.
+1. Build the Docker images from scratch on a clean machine and load the demo data.
+2. Add CSRF tokens if the cookie policy is relaxed from SameSite=Lax.
 3. Commit a Playwright E2E suite based on the ad hoc run (student submit → manager verify → decision).
 4. Evaluate OCR and extraction on a representative anonymised document set; add more layouts and Hindi support (`tesseract-ocr-hin`).
 

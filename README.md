@@ -35,6 +35,14 @@ docker compose exec api python scripts/seed_demo.py --base-url http://localhost:
 
 This creates three synthetic applicants whose documents produce PASS, REVIEW and INCOMPLETE respectively.
 
+## Not yet tested
+
+- S3 document storage and the optional PaddleOCR engine are written but have not been tested. Local storage and Tesseract are the tested defaults.
+- Email has not been tested with a real provider.
+- Document reading has only been measured on synthetic samples, not real scans.
+
+See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) for all known limitations.
+
 ## Manual setup
 
 See [docs/SETUP.md](docs/SETUP.md) for installing PostgreSQL, Redis and Tesseract, environment variables, database migrations and running each process.
