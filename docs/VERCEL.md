@@ -39,6 +39,7 @@ A check that is still reading documents after 200 seconds stops and goes to manu
    |---|---|
    | `PORT` | `8000` |
    | `SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+   | `STORAGE_ENCRYPTION_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep a copy: without it, uploaded documents cannot be read. |
    | `SEED_ADMIN_PASSWORD` | password for `admin@edvance-demo.in` |
    | `SEED_MANAGER_PASSWORD` | password for `manager@edvance-demo.in` and `officer@edvance-demo.in` |
 
@@ -51,7 +52,6 @@ The staff addresses are written in this repository, so choose strong passwords. 
 
 - **Email:** off by default, so "Forgot password" sends nothing and an administrator resets passwords. To turn it on, set `EMAIL_BACKEND=smtp` and the `SMTP_*` and `EMAIL_FROM` settings from [SETUP.md](SETUP.md#email). A failed message is retried when someone next changes something in the app, not on a timer.
 - **Demo applications:** `python scripts/seed_demo.py --base-url https://<project>.vercel.app`. Do not do this with email turned on, because the applicants' addresses are made up.
-- **Encryption:** set `STORAGE_ENCRYPTION_KEY` to encrypt documents before they reach the Blob store.
 
 ## Free plan limits
 
@@ -59,7 +59,7 @@ Checked in December 2026.
 
 | Limit | What it means here |
 |---|---|
-| [4 hours of CPU a month](https://vercel.com/docs/functions/usage-and-pricing) | A check of six short documents took about 10 seconds on one CPU in testing, so very roughly 1,000 checks. Past the limit the site is paused, usually for up to 30 days. |
+| [4 hours of CPU a month](https://vercel.com/docs/functions/usage-and-pricing) | A check of six documents took about 10 seconds on one CPU in testing when they were clean files, and reading six phone photos took 20 to 40 seconds. Very roughly, that is 350 to 1,000 checks. Past the limit the site is paused, usually for up to 30 days. |
 | [1 GB of files, 2,000 uploads a month](https://vercel.com/docs/vercel-blob/usage-and-pricing) | Around 300 applications of six documents a month |
 | [Neon: 1 GB, 100 compute hours a month](https://neon.com/faqs/managed-postgres-databases-free-tier) | It sleeps after 5 idle minutes, so the first visit is slow. An open tab checks for notifications every 30 seconds and keeps it awake. |
 | Beta features | [Services](https://vercel.com/docs/services) and [containers](https://vercel.com/docs/functions/runtimes/container) are both in beta |

@@ -17,6 +17,7 @@ from ai_engine.completeness.checker import check_completeness
 from ai_engine.confidence_scoring.scoring import document_confidence, overall_confidence
 from ai_engine.cross_validation.validator import Tolerances, cross_validate
 from ai_engine.extraction.extractors import extract_fields
+from ai_engine.normalize import mask_aadhaar, mask_labelled_aadhaar
 from ai_engine.ocr.service import run_ocr
 from ai_engine.types import AnomalyFlag, Classification, DocumentData, ExtractedField, Finding, OCRResult
 
@@ -32,13 +33,19 @@ class DocumentProcessingResult:
     fields: dict[str, ExtractedField]
 
 
-def process_document(data: bytes, mime_type: str, *, ocr_engine: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None,
+def process_document(data: bytes, mime_type: str, *, ocr_engine: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None, ocr_languages: str = "eng+hin",
                      classification_min_confidence: float = 0.55, extraction_min_confidence: float = 0.6, forced_type: str | None = None) -> DocumentProcessingResult:
     """OCR -> classification -> extraction for one file. Raises on engine failure (caller records it)."""
-    ocr = run_ocr(data, mime_type, engine_name=ocr_engine, dpi=dpi, tesseract_cmd=tesseract_cmd)
+    ocr = run_ocr(data, mime_type, engine_name=ocr_engine, dpi=dpi, tesseract_cmd=tesseract_cmd, languages=ocr_languages)
     cls = classify(ocr.full_text, classification_min_confidence)
     doc_type = forced_type or cls.doc_type
     fields = extract_fields(doc_type, ocr.pages, extraction_min_confidence) if doc_type != "unknown" else {}
+    mask = mask_aadhaar if "aadhaar" in (doc_type, cls.doc_type) else mask_labelled_aadhaar
+    for page in ocr.pages:
+        page.text = mask(page.text)
+    cls.evidence = [mask(e) for e in cls.evidence]
+    for f in fields.values():
+        f.value, f.evidence = f.value and mask(f.value), f.evidence and mask(f.evidence)
     return DocumentProcessingResult(ocr, cls, fields)
 
 

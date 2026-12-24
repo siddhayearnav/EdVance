@@ -81,7 +81,7 @@ Workflow: `application_assignments` (partial unique index: one active per applic
 
 - **Authentication**: bcrypt (cost 12) password hashes; HS256 session JWT in an httpOnly, SameSite=Lax cookie; each token maps to a `user_sessions` row so logout, password reset and deactivation revoke it immediately.
 - **Authorisation**: role checks plus object-level checks in `core/deps.load_application_for_user`: students see only their own applications (others return 404); managers can read submitted applications but write only those actively assigned to them; admins can read everything but cannot edit application content; only managers with decision authority can record decisions.
-- **Documents**: stored outside any web root under random keys with 0600 permissions (or a private S3 bucket), optional Fernet encryption at rest, streamed only through authorised endpoints with `Cache-Control: private, no-store`, `nosniff` and a sandboxing CSP; every view is audited. No public URLs.
+- **Documents**: stored outside any web root under random keys with 0600 permissions (or a private S3 bucket), Fernet encryption at rest (required in production), streamed only through authorised endpoints with `Cache-Control: private, no-store`, `nosniff` and a sandboxing CSP; every view is audited. No public URLs.
 - **Uploads**: allow-listed types, size limit, magic-byte check, full parse; rejected files never reach storage.
 - **Secrets**: only from environment; the app refuses to start without `SECRET_KEY`. Seed passwords come from env or are generated and printed once.
 - **Audit**: logins, document views, uploads, verification actions, QC runs, resolutions, eligibility runs, decisions and all admin changes go to `audit_logs`.

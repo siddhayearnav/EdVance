@@ -15,6 +15,9 @@ from pathlib import Path
 from app.core.config import get_settings
 
 
+FERNET_PREFIX = b"gAAAAA"  # how every encrypted file starts; no PDF, JPEG or PNG does
+
+
 class StorageError(Exception):
     pass
 
@@ -35,7 +38,16 @@ class _Cipher:
         return self._fernet.encrypt(data) if self._fernet else data
 
     def decrypt(self, data: bytes) -> bytes:
-        return self._fernet.decrypt(data) if self._fernet else data
+        if not data.startswith(FERNET_PREFIX):
+            return data  # stored before encryption was turned on
+        from cryptography.fernet import InvalidToken
+
+        try:
+            if self._fernet:
+                return self._fernet.decrypt(data)
+        except InvalidToken:
+            pass
+        raise StorageError("The file is encrypted with a different STORAGE_ENCRYPTION_KEY")
 
 
 class DocumentStorage(ABC):

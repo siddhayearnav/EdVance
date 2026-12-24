@@ -7,6 +7,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from cryptography.fernet import Fernet
 from pydantic import ValidationError
 from sqlalchemy import select
 
@@ -163,7 +164,7 @@ def test_email_settings_are_checked_at_startup(monkeypatch):
         _settings(email_backend="smtp", email_from="a@b.com")
     with pytest.raises(ValidationError, match="EMAIL_FROM"):
         _settings(email_backend="smtp", smtp_host="smtp.example.com")
-    prod = dict(environment="production", cookie_secure=True, cors_origins="https://edvance.example")
+    prod = dict(environment="production", cookie_secure=True, cors_origins="https://edvance.example", storage_encryption_key=Fernet.generate_key().decode())
     with pytest.raises(ValidationError, match="EMAIL_BACKEND"):  # would write reset links to the logs
         _settings(**prod, app_base_url="https://edvance.example")
     with pytest.raises(ValidationError, match="APP_BASE_URL"):

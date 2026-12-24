@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from ai_engine.classification.classifier import ACADEMIC_TYPES, ID_TYPES
-from ai_engine.normalize import course_similarity, name_similarity, normalize_id, org_similarity, parse_amount
+from ai_engine.normalize import course_similarity, has_devanagari, name_similarity, normalize_id, org_similarity, parse_amount
 from ai_engine.types import DocumentData, Finding
 
 
@@ -61,8 +61,14 @@ def _discrepancy(code, title, field, a, sa, b, sb, docs, severity, explanation, 
 
 def compare_names(field: str, a: str, sa: str, b: str, sb: str, docs: list[str], t: Tolerances, who: str = "student") -> Finding:
     sim = name_similarity(a, b)
-    if sim >= t.name_pass:
+    if sim >= t.name_pass and has_devanagari(a) == has_devanagari(b):
         return _ok("name_match", f"{who.capitalize()} name consistent", field, a, sa, b, sb, docs, sim)
+    if sim >= t.name_warn and has_devanagari(a) != has_devanagari(b):
+        return _discrepancy(
+            "name_other_script", f"{who.capitalize()} name is written in another script", field, a, sa, b, sb, docs, "medium",
+            f"The {who} name on {sb} ('{b}') sounds like {sa} ('{a}'), but one is in Hindi and the other in English, so spelling could not be compared.",
+            "Read both names and confirm they are the same person.", sim, status="warn",
+        )
     if sim >= t.name_warn:
         return _discrepancy(
             "name_minor_variation", f"{who.capitalize()} name spelling differs", field, a, sa, b, sb, docs, "medium",
@@ -80,7 +86,8 @@ def cross_validate(form: dict, documents: list[DocumentData], tolerances: Tolera
     t = tolerances or Tolerances()
     out: list[Finding] = []
     docs = [d for d in documents if d.processing_ok]
-    student_docs = [d for d in docs if d.belongs_to == "student"]
+    # Marksheets and admission letters are always the student's, whoever the uploader says they belong to
+    student_docs = [d for d in docs if d.belongs_to == "student" or d.effective_type in ACADEMIC_TYPES | {"admission_letter"}]
     by_type: dict[str, list[DocumentData]] = {}
     for d in docs:
         by_type.setdefault(d.effective_type, []).append(d)
@@ -203,6 +210,9 @@ def cross_validate(form: dict, documents: list[DocumentData], tolerances: Tolera
                 ))
         if primary and primary.get("full_name") and d.value("holder_name"):
             out.append(compare_names("income_holder", primary["full_name"], "Co-applicant name (form)", d.fields["holder_name"].value, d.label, [d.document_id], t, who="co-applicant"))
+        elif primary and primary.get("full_name"):
+            out.append(_discrepancy("income_holder_unread", "Income certificate holder not confirmed", "income_holder", primary["full_name"], "Co-applicant name (form)", None, d.label,
+                                    [d.document_id], "medium", f"The holder's name could not be read from {d.label}.", "Check that the certificate is in the co-applicant's name.", status="warn"))
 
     # 8. Expenses: requested amount and declared tuition vs fee structure
     for d in by_type.get("fee_structure", []):

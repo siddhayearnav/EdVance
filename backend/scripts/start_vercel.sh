@@ -9,4 +9,4 @@ export STORAGE_BACKEND="${STORAGE_BACKEND:-vercel_blob}" MAX_UPLOAD_MB="${MAX_UP
 export EMAIL_BACKEND="${EMAIL_BACKEND:-off}"
 python -m app.release
 # Only Vercel's proxy can reach this process, and it overwrites X-Forwarded-For with the real client address.
-exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --proxy-headers --forwarded-allow-ips '*'
+exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --proxy-headers --forwarded-allow-ips '*' --timeout-keep-alive 75

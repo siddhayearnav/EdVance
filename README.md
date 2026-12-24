@@ -16,7 +16,7 @@ All people, institutions and numbers in the sample data are synthetic.
 | Loan manager portal | Review queue, QC report with discrepancies and anomaly flags, **document verification UI** (original on the left, extracted fields with confidence on the right; confirm / correct / flag / request replacement, full audit history), eligibility runs, decision recording (sanction / reject / conditions), payouts (schedule, mark paid, cancel), analytics |
 | Admin console | Users, loan managers (capacity, decision authority), assignments, document checklist, eligibility rules and QC tolerances, loan products and institutions, audit logs, system monitoring, analytics |
 | QC engine (`backend/ai_engine`) | 7 stages: ingestion validation, classification, OCR + field extraction, completeness, cross-document validation, anomaly screening, QC decision (PASS / REVIEW / INCOMPLETE) |
-| Platform | FastAPI + SQLAlchemy + PostgreSQL (30 tables, Alembic), Celery + Redis OCR workers, private document storage (local, S3 or Vercel Blob, optional encryption at rest), cookie sessions with server-side revocation, RBAC with object-level checks, audit log |
+| Platform | FastAPI + SQLAlchemy + PostgreSQL (30 tables, Alembic), Celery + Redis OCR workers, private document storage (local, S3 or Vercel Blob, encryption at rest, required in production), cookie sessions with server-side revocation, RBAC with object-level checks, audit log |
 
 ## Quick start (Docker)
 
@@ -34,6 +34,14 @@ docker compose exec api python scripts/seed_demo.py --base-url http://localhost:
 ```
 
 This creates three synthetic applicants whose documents produce PASS, REVIEW and INCOMPLETE respectively.
+
+## Not yet tested
+
+- S3 document storage and the optional PaddleOCR engine are written but have not been tested. Local storage and Tesseract are the tested defaults.
+- Email has not been tested with a real provider.
+- Document reading has only been measured on synthetic samples, not real scans.
+
+See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) for all known limitations.
 
 ## Manual setup
 

@@ -4,6 +4,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from cryptography.fernet import Fernet
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 
@@ -21,7 +22,8 @@ SERVERLESS = dict(serverless=True, qc_execution_mode="inline", storage_backend="
 
 def test_serverless_configuration(monkeypatch):
     monkeypatch.delenv("APP_BASE_URL")
-    prod = dict(SERVERLESS, _env_file=None, environment="production", cookie_secure=True, email_backend="off")
+    prod = dict(SERVERLESS, _env_file=None, environment="production", cookie_secure=True, email_backend="off",
+                storage_encryption_key=Fernet.generate_key().decode())
     s = Settings(**prod, vercel_project_production_url="edvance.vercel.app")
     assert s.app_base_url == "https://edvance.vercel.app"
     assert Settings(**prod, vercel_project_production_url="x.vercel.app", app_base_url="https://loans.example").app_base_url == "https://loans.example"

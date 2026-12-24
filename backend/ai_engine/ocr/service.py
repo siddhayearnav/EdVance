@@ -12,30 +12,41 @@ from ai_engine.ocr.preprocess import decode_image, preprocess
 from ai_engine.types import OCRResult, PageText
 
 TEXT_LAYER_MIN_CHARS = 40
+MAX_PAGE_PIXELS = 25_000_000  # an A3 page at 300 dpi is 17 million
+
+
+# A page read at least this well is the right way up, so the other directions are not tried.
+UPRIGHT_MIN_CONFIDENCE = 0.75
+UPRIGHT_MIN_WORDS = 8
 
 
 def _ocr_image(engine: OCREngine, img: np.ndarray, page_no: int) -> PageText:
-    processed, _info = preprocess(img)
-    text, conf, words = engine.recognize(processed)
-    if words < 5:
-        # Binarisation occasionally hurts clean renders; retry on the plain grayscale image.
-        import cv2
+    def read(turn: int) -> tuple[str, float, int]:
+        return engine.recognize(preprocess(np.rot90(img, -turn // 90).copy() if turn else img)[0])
 
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
-        t2, c2, w2 = engine.recognize(gray)
-        if w2 > words:
-            text, conf, words = t2, c2, w2
+    def clear(r: tuple[str, float, int]) -> bool:
+        return r[1] >= UPRIGHT_MIN_CONFIDENCE and r[2] >= UPRIGHT_MIN_WORDS
+
+    results = {0: read(0)}
+    if not clear(results[0]):
+        # Photos often arrive sideways or upside down. Try the likely direction first, then the rest.
+        guess = engine.detect_rotation(preprocess(img)[0])
+        for turn in sorted((90, 180, 270), key=lambda t: t != guess):
+            results[turn] = read(turn)
+            if clear(results[turn]):
+                break
+    text, conf, words = max(results.values(), key=lambda r: r[1] * min(r[2], 30))
     return PageText(page=page_no, text=text, confidence=conf, method=engine.name, word_count=words)
 
 
-def run_ocr(data: bytes, mime_type: str, *, engine: OCREngine | None = None, engine_name: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None) -> OCRResult:
+def run_ocr(data: bytes, mime_type: str, *, engine: OCREngine | None = None, engine_name: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None, languages: str = "eng+hin") -> OCRResult:
     pages: list[PageText] = []
     _engine = engine
 
     def get_engine() -> OCREngine:
         nonlocal _engine
         if _engine is None:
-            _engine = build_engine(engine_name, tesseract_cmd)
+            _engine = build_engine(engine_name, tesseract_cmd, languages)
         return _engine
 
     if mime_type == "application/pdf":
@@ -48,7 +59,9 @@ def run_ocr(data: bytes, mime_type: str, *, engine: OCREngine | None = None, eng
                 if len(layer) >= TEXT_LAYER_MIN_CHARS:
                     pages.append(PageText(page=i, text=layer, confidence=0.99, method="pdf_text_layer", word_count=len(layer.split())))
                     continue
-                pix = page.get_pixmap(dpi=dpi)
+                # A page can claim to be metres wide; render it smaller instead of running out of memory
+                pixels = page.rect.width * page.rect.height * (dpi / 72) ** 2
+                pix = page.get_pixmap(dpi=max(1, int(dpi * min(1.0, (MAX_PAGE_PIXELS / pixels) ** 0.5))))
                 img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
                 if pix.n == 4:
                     img = img[:, :, :3]

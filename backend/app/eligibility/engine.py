@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import Any
 
 from ai_engine.completeness.checker import evaluate_condition
+from ai_engine.normalize import normalize_org
 from app.models import Application, LoanProduct
 
 METRIC_CATALOG: dict[str, dict[str, str]] = {
@@ -60,12 +61,16 @@ def _f(v) -> float | None:
         return None
 
 
+def _passing_year(doc) -> str:
+    return next((f.normalized_value or f.value or "" for f in doc.current_version.extracted_fields if f.field_name == "passing_year"), "")
+
+
 def _verified(app: Application, doc_types: set[str], field: str) -> tuple[float | None, str | None]:
     """Value from the best processed document of the given types (human-verified first)."""
     best = None
-    for doc in app.documents:
-        if doc.status == "DELETED" or doc.effective_type not in doc_types or not doc.current_version:
-            continue
+    docs = [d for d in app.documents if d.status != "DELETED" and d.effective_type in doc_types and d.current_version]
+    # With several marksheets, the latest one is the qualifying exam
+    for doc in sorted(docs, key=_passing_year, reverse=True):
         for f in doc.current_version.extracted_fields:
             if f.field_name == field and f.status in ("extracted", "confirmed", "corrected"):
                 rank = 2 if f.status in ("confirmed", "corrected") else 1
@@ -97,7 +102,7 @@ def compute_metrics(app: Application, product: LoanProduct | None) -> dict[str, 
     else:
         m["academic_percentage"] = Metric(None, "not available")
 
-    inst = app.institution
+    inst = app.institution if app.institution and normalize_org(app.institution.name) == normalize_org(app.institution_name) else None
     m["institution_recognized"] = Metric(inst.is_recognized if inst else None, "institution master" if inst else "institution not in master list")
     m["institution_category"] = Metric(inst.category if inst else "unlisted", "institution master" if inst else "institution not in master list")
     m["course_level"] = Metric(app.course_level, "application form")

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -104,10 +104,16 @@ def _start_session(db: Session, user: User, request: Request, response: Response
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(body: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
+    settings, ip = get_settings(), _client_ip(request)
+    password_hash = hash_password(body.password)  # slow, so before taking the locks
+    _serialise_attempts(db, email, ip)
+    since = datetime.now(timezone.utc) - timedelta(minutes=settings.login_failure_window_minutes)
+    if ip and db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "auth.register", AuditLog.created_at >= since, AuditLog.ip_address == ip)) >= settings.register_max_per_ip:
+        raise TooManyRequests(f"Too many accounts were created from this connection. Please wait {settings.login_failure_window_minutes} minutes and try again.")
     if db.scalar(select(User.id).where(func.lower(User.email) == email)):
         raise Conflict("An account with this email already exists")
     role = db.scalar(select(Role).where(Role.name == RoleName.STUDENT.value))
-    user = User(email=email, password_hash=hash_password(body.password), full_name=body.full_name, phone=body.phone, role_id=role.id)
+    user = User(email=email, password_hash=password_hash, full_name=body.full_name, phone=body.phone, role_id=role.id)
     db.add(user)
     db.flush()
     db.add(Student(user_id=user.id))
@@ -122,6 +128,17 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
 # Compared against when the email is unknown, so a missing account costs the same bcrypt time
 # as a wrong password and response timing does not reveal which emails are registered.
 _DUMMY_HASH = hash_password(uuid.uuid4().hex)
+
+
+def _serialise_attempts(db: Session, *keys: str | None) -> None:
+    """Hold a lock per key until the next commit, so that requests sent at the same moment are counted one by one."""
+    for key in keys:
+        if key:
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 7261003))"), {"k": key})
+
+
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
 
 
 def _check_login_throttle(db: Session, email: str, request: Request) -> None:
@@ -149,14 +166,19 @@ def _check_login_throttle(db: Session, email: str, request: Request) -> None:
 @router.post("/login", response_model=UserOut)
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
+    _serialise_attempts(db, email, _client_ip(request))
     _check_login_throttle(db, email, request)
+    # Count the attempt as failed before the slow password check, and take it back if the password is right.
+    # Otherwise many guesses sent together would all be checked before the first failure was counted.
+    attempt = record_audit(db, actor=None, action="auth.login_failed", entity_type="user", details={"email": email}, request=request)
+    db.commit()
     user = db.scalar(select(User).where(func.lower(User.email) == email))
     password_ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
     if user is None or not password_ok:
-        record_audit(db, actor=None, action="auth.login_failed", entity_type="user", details={"email": email}, request=request)
-        db.commit()
         raise Unauthorized("Incorrect email or password")
+    db.delete(attempt)
     if not user.is_active:
+        db.commit()
         raise Unauthorized("This account has been deactivated")
     _start_session(db, user, request, response)
     record_audit(db, actor=user, action="auth.login", entity_type="user", entity_id=user.id, request=request)
@@ -225,6 +247,7 @@ async def forgot_password(body: ForgotPasswordIn, request: Request, background: 
 def _accept_reset_request(body: ForgotPasswordIn, request: Request, db: Session) -> str:
     settings = get_settings()
     email = body.email.lower()
+    _serialise_attempts(db, email, _client_ip(request))
     since = datetime.now(timezone.utc) - timedelta(minutes=settings.login_failure_window_minutes)
     recent = select(func.count()).select_from(AuditLog).where(AuditLog.action == "auth.password_reset_requested", AuditLog.created_at >= since)
     by_email = db.scalar(recent.where(AuditLog.details["email"].astext == email))

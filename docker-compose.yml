@@ -19,6 +19,7 @@ x-backend-env: &backend-env
   S3_SECRET_KEY: ${S3_SECRET_KEY:-}
   MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
   OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+  OCR_LANGUAGES: ${OCR_LANGUAGES:-eng+hin}
   CORS_ORIGINS: '["http://localhost:3000"]'
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
@@ -65,9 +66,9 @@ services:
     build: ./backend
     environment:
       <<: *backend-env
-      # uvicorn --proxy-headers trusts X-Forwarded-For only from these addresses (the Next.js proxy on
-      # the compose network), so the client IP in audit logs and login throttling cannot be spoofed.
-      FORWARDED_ALLOW_IPS: 172.28.0.0/16
+      # uvicorn --proxy-headers trusts X-Forwarded-For only from this address (the web container below), so the
+      # client IP in audit logs and login throttling cannot be spoofed. Add the address of an HTTPS proxy in front.
+      FORWARDED_ALLOW_IPS: 172.28.255.10
     volumes: [documents:/data/private]
     # Bound to localhost: browsers reach the API through the Next.js proxy on :3000.
     ports: ["127.0.0.1:8000:8000"]
@@ -95,6 +96,7 @@ services:
       context: ./frontend
       args: { BACKEND_URL: "http://api:8000" }
     ports: ["3000:3000"]
+    networks: { default: { ipv4_address: 172.28.255.10 } }
     depends_on: [api]
 
 networks:

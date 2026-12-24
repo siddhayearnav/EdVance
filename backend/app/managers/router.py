@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ai_engine.normalize import iso_date, normalize_name, parse_amount
+from ai_engine.normalize import iso_date, mask_aadhaar, normalize_name, parse_amount
+from app.applications.schemas import Money
 from app.applications.serializers import jv, row, serialize_application, serialize_document, serialize_field
 from app.applications.workflow import transition
 from app.audit.service import record_audit
@@ -92,6 +93,7 @@ def _doc_for_write(db: Session, user: User, document_id: uuid.UUID) -> Document:
     if doc is None or doc.status == "DELETED":
         raise NotFound("Document not found")
     app = load_application_for_user(db, user, doc.application_id, write=True)
+    db.refresh(doc)
     if app.status not in ("MANUAL_REVIEW", "QC_CLEARED", "ELIGIBILITY_ASSESSED"):
         raise Conflict(f"Documents cannot be verified while the application is {app.status}")
     return doc
@@ -113,6 +115,10 @@ class ReasonIn(BaseModel):
 class CorrectIn(BaseModel):
     value: str = Field(min_length=1, max_length=500)
     reason: str = Field(min_length=3, max_length=2000)
+
+
+def _typed_value(doc: Document, field_name: str, value: str) -> str:
+    return mask_aadhaar(value.strip()) if doc.effective_type == "aadhaar" else value.strip()
 
 
 def _normalise_for(field_name: str, value: str) -> str:
@@ -149,7 +155,7 @@ def correct_field(document_id: uuid.UUID, field_id: uuid.UUID, body: CorrectIn, 
     previous = f.value
     if f.original_value is None and previous is not None:
         f.original_value = previous
-    f.value = body.value.strip()
+    f.value = _typed_value(doc, f.field_name, body.value)
     f.normalized_value = _normalise_for(f.field_name, f.value)
     f.status = "corrected"
     db.add(DocumentVerificationResult(document_id=doc.id, document_version_id=f.document_version_id, extracted_field_id=f.id, field_name=f.field_name,
@@ -176,7 +182,8 @@ def add_field(document_id: uuid.UUID, body: AddFieldIn, request: Request, user: 
         f = ExtractedDocumentData(document_version_id=v.id, field_name=body.field_name, confidence=1.0, status="corrected")
         db.add(f)
     previous = f.value
-    f.value, f.normalized_value, f.status, f.confidence = body.value, _normalise_for(body.field_name, body.value), "corrected", 1.0
+    f.value = _typed_value(doc, body.field_name, body.value)
+    f.normalized_value, f.status, f.confidence = _normalise_for(body.field_name, f.value), "corrected", 1.0
     db.flush()
     db.add(DocumentVerificationResult(document_id=doc.id, document_version_id=v.id, extracted_field_id=f.id, field_name=f.field_name, action="correct_field",
                                       previous_value=previous, corrected_value=f.value, reason=body.reason, reviewer_id=user.id))
@@ -276,8 +283,8 @@ def request_documents(application_id: uuid.UUID, body: RequestDocsIn, request: R
 
 class DecisionIn(BaseModel):
     decision: Literal["SANCTIONED", "REJECTED"]
-    sanctioned_amount: Decimal | None = Field(None, gt=0)
-    interest_rate: Decimal | None = Field(None, ge=0, le=40)
+    sanctioned_amount: Money | None = Field(None, gt=0)
+    interest_rate: Decimal | None = Field(None, ge=0, le=40, decimal_places=2)
     tenure_months: int | None = Field(None, ge=6, le=240)
     conditions: str | None = Field(None, max_length=4000)
     reason: str = Field(min_length=10, max_length=4000)
@@ -299,6 +306,11 @@ def record_decision(application_id: uuid.UUID, body: DecisionIn, request: Reques
     if app.status != ApplicationStatus.ELIGIBILITY_ASSESSED.value:
         raise Conflict("A decision can only be recorded after an eligibility assessment")
     assessment = db.scalar(select(EligibilityAssessment).where(EligibilityAssessment.application_id == app.id, EligibilityAssessment.is_current.is_(True)))
+    corrected_since = db.scalar(select(func.count()).select_from(DocumentVerificationResult).join(Document, Document.id == DocumentVerificationResult.document_id).where(
+        Document.application_id == app.id, DocumentVerificationResult.action.in_(["correct_field", "confirm_type"]),
+        DocumentVerificationResult.created_at > assessment.created_at)) if assessment else 0
+    if body.decision == "SANCTIONED" and corrected_since:
+        raise Conflict("Document values were corrected after the eligibility assessment. Run the assessment again before sanctioning.")
     if body.decision == "SANCTIONED":
         product = app.loan_product
         if app.requested_amount is not None and body.sanctioned_amount > app.requested_amount:
@@ -409,7 +421,7 @@ def _notify_payout(db: Session, app: Application, title: str, message: str, cate
 
 
 class DisbursementIn(BaseModel):
-    amount: Decimal = Field(gt=0)
+    amount: Money = Field(gt=0)
     payee: str = Field(min_length=2, max_length=255)
     scheduled_date: date
     reference: str | None = Field(None, max_length=64)

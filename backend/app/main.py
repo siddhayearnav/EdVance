@@ -2,11 +2,13 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.admin.router import router as admin_router
 from app.analytics.router import router as analytics_router
 from app.applications.router import router as applications_router
 from app.auth.router import router as auth_router
+from app.core.body_limit import BodySizeLimit
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.documents.router import router as documents_router
@@ -18,6 +20,7 @@ from app.quality_check.router import router as qc_router
 from app.students.router import router as students_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("edvance.api")
 settings = get_settings()
 
 app = FastAPI(
@@ -38,7 +41,12 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_headers(request, call_next):
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception:
+        # Answer here: letting it reach the server closes the connection, which the web proxy may be reusing for someone else
+        logger.exception("%s %s failed", request.method, request.url.path)
+        response = JSONResponse(status_code=500, content={"error": {"code": "internal_error", "message": "Something went wrong. Please try again.", "details": {}}})
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "same-origin")
@@ -61,6 +69,8 @@ if settings.serverless:
         return response
 
 
+# Outermost, so an oversized body is refused before anything reads it
+app.add_middleware(BodySizeLimit, max_bytes=settings.max_upload_mb * 1024 * 1024 + 1024 * 1024)
 register_error_handlers(app)
 for r in (auth_router, students_router, applications_router, documents_router, qc_router, managers_router, eligibility_router, admin_router, analytics_router, notifications_router):
     app.include_router(r, prefix="/api")

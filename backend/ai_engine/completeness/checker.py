@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from ai_engine.classification.classifier import ID_TYPES
 from ai_engine.normalize import parse_date
 from ai_engine.types import DocumentData, Finding
 
@@ -69,7 +70,8 @@ def check_completeness(requirements: list[dict], ctx: dict, documents: list[Docu
         level = req["level"]
         applies = level != "conditional" or evaluate_condition(req.get("condition"), ctx)
         accepted = set(req["accepted_types"])
-        matches = [d for d in usable if d.effective_type in accepted]
+        # An identity document marked as the co-applicant's says nothing about the student
+        matches = [d for d in usable if d.effective_type in accepted and (d.belongs_to == "student" or d.effective_type not in ID_TYPES)]
         declared_only = [d for d in usable if d.declared_type in accepted and d.effective_type not in accepted]
         entry = {
             "code": req["code"], "name": req["name"], "level": level, "applies": applies,
@@ -87,6 +89,8 @@ def check_completeness(requirements: list[dict], ctx: dict, documents: list[Docu
                 expl = f"{req['name']} is required but no matching document was identified."
                 if declared_only:
                     expl += f" {len(declared_only)} document(s) were uploaded under this category but the classifier identified them as something else."
+                if any(d.effective_type in accepted and d not in matches for d in usable):
+                    expl += " A matching document was uploaded, but it is marked as the co-applicant's."
                 findings.append(Finding(
                     "completeness", "missing_mandatory_document", f"Missing: {req['name']}", "fail", "high",
                     document_ids=[d.document_id for d in declared_only], explanation=expl,
@@ -162,6 +166,13 @@ def check_completeness(requirements: list[dict], ctx: dict, documents: list[Docu
                         ))
                         entry["issues"].append("outdated")
                     break
+            else:
+                findings.append(Finding(
+                    "completeness", "document_date_missing", f"{req['name']}: date not found", "warn", "medium", document_ids=[best.document_id],
+                    explanation=f"No issue date could be read from {best.label}, so its {max_age}-day validity could not be checked.",
+                    suggested_action="Read the date on the document and check that it is recent enough.", requires_manual_review=True,
+                ))
+                entry["issues"].append("undated")
 
         if satisfied:
             findings.append(Finding("completeness", "document_present", f"Received: {req['name']}", "pass", "info", document_ids=[d.document_id for d in matches]))
