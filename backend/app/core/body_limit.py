@@ -4,6 +4,9 @@ Upload forms are saved to disk before the sign-in check runs, so without this an
 from starlette.responses import JSONResponse
 
 
+DRAIN_BYTES = 100 * 1024 * 1024
+
+
 class BodySizeLimit:
     def __init__(self, app, max_bytes: int):
         self.app, self.max_bytes = app, max_bytes
@@ -15,6 +18,13 @@ class BodySizeLimit:
             "code": "payload_too_large", "message": f"The request is larger than {self.max_bytes // (1024 * 1024)} MB", "details": {}}})
         declared = dict(scope["headers"]).get(b"content-length", b"")
         if declared.isdigit() and int(declared) > self.max_bytes:
+            # Read a moderately oversized body and throw it away: a proxy that is still sending when the
+            # connection closes reports a server error instead of passing this answer on
+            left, more = DRAIN_BYTES, True
+            while more and left > 0:
+                message = await receive()
+                left -= len(message.get("body", b""))
+                more = message.get("more_body", False)
             return await too_large(scope, receive, send)
 
         received, refused, started = 0, False, False

@@ -7,6 +7,8 @@ const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8000";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // The default of 10 MB cuts off a file at the API's own 10 MB limit. Keep this above MAX_UPLOAD_MB; the API refuses larger ones.
+  experimental: { proxyClientMaxBodySize: "20mb" },
   turbopack: {
     rules: {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
