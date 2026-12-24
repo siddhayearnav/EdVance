@@ -6,10 +6,13 @@ used when OCR_ENGINE=paddle and the `paddleocr` package is installed. Any engine
 """
 from __future__ import annotations
 
+import logging
 import shutil
 from abc import ABC, abstractmethod
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 class OCRUnavailableError(RuntimeError):
@@ -23,11 +26,15 @@ class OCREngine(ABC):
     def recognize(self, image: np.ndarray) -> tuple[str, float, int]:
         """Return (text, confidence 0..1, word_count)."""
 
+    def detect_rotation(self, image: np.ndarray) -> int | None:
+        """Clockwise turn (0, 90, 180 or 270 degrees) that would make the page upright, or None if unsure."""
+        return None
+
 
 class TesseractEngine(OCREngine):
     name = "tesseract"
 
-    def __init__(self, tesseract_cmd: str | None = None, lang: str = "eng"):
+    def __init__(self, tesseract_cmd: str | None = None, lang: str = "eng+hin"):
         try:
             import pytesseract
         except ImportError as exc:
@@ -37,7 +44,27 @@ class TesseractEngine(OCREngine):
         elif not shutil.which("tesseract"):
             raise OCRUnavailableError("The tesseract binary was not found on PATH. Install tesseract-ocr.")
         self._pt = pytesseract
-        self.lang = lang
+        self.lang = self._installed(lang)
+
+    def _installed(self, lang: str) -> str:
+        """Keep only installed language packs, so a machine without Hindi data still reads English."""
+        try:
+            available = set(self._pt.get_languages())
+        except Exception as exc:
+            raise OCRUnavailableError(f"Tesseract could not list its languages: {exc}") from exc
+        wanted = [part for part in lang.split("+") if part]
+        usable = [part for part in wanted if part in available]
+        if not usable:
+            raise OCRUnavailableError(f"None of the Tesseract language packs {', '.join(wanted)} is installed.")
+        if usable != wanted:
+            logger.warning("Tesseract language packs not installed: %s. Documents in those languages will not be read.", ", ".join(sorted(set(wanted) - set(usable))))
+        return "+".join(usable)
+
+    def detect_rotation(self, image: np.ndarray) -> int | None:
+        try:
+            return int(self._pt.image_to_osd(image, output_type=self._pt.Output.DICT)["rotate"])
+        except Exception:  # raised when there is too little text to tell, or no osd data
+            return None
 
     def recognize(self, image: np.ndarray) -> tuple[str, float, int]:
         try:
@@ -82,7 +109,7 @@ class PaddleOCREngine(OCREngine):  # pragma: no cover - optional heavy dependenc
         return "\n".join(lines), round(sum(confs) / len(confs), 4) if confs else 0.0, sum(len(l.split()) for l in lines)
 
 
-def build_engine(name: str = "tesseract", tesseract_cmd: str | None = None) -> OCREngine:
+def build_engine(name: str = "tesseract", tesseract_cmd: str | None = None, languages: str = "eng+hin") -> OCREngine:
     if name == "paddle":
         return PaddleOCREngine()
-    return TesseractEngine(tesseract_cmd=tesseract_cmd)
+    return TesseractEngine(tesseract_cmd=tesseract_cmd, lang=languages)

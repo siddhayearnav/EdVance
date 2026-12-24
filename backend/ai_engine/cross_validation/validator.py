@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from ai_engine.classification.classifier import ACADEMIC_TYPES, ID_TYPES
-from ai_engine.normalize import course_similarity, name_similarity, normalize_id, org_similarity, parse_amount
+from ai_engine.normalize import course_similarity, has_devanagari, name_similarity, normalize_id, org_similarity, parse_amount
 from ai_engine.types import DocumentData, Finding
 
 
@@ -61,8 +61,14 @@ def _discrepancy(code, title, field, a, sa, b, sb, docs, severity, explanation, 
 
 def compare_names(field: str, a: str, sa: str, b: str, sb: str, docs: list[str], t: Tolerances, who: str = "student") -> Finding:
     sim = name_similarity(a, b)
-    if sim >= t.name_pass:
+    if sim >= t.name_pass and has_devanagari(a) == has_devanagari(b):
         return _ok("name_match", f"{who.capitalize()} name consistent", field, a, sa, b, sb, docs, sim)
+    if sim >= t.name_warn and has_devanagari(a) != has_devanagari(b):
+        return _discrepancy(
+            "name_other_script", f"{who.capitalize()} name is written in another script", field, a, sa, b, sb, docs, "medium",
+            f"The {who} name on {sb} ('{b}') sounds like {sa} ('{a}'), but one is in Hindi and the other in English, so spelling could not be compared.",
+            "Read both names and confirm they are the same person.", sim, status="warn",
+        )
     if sim >= t.name_warn:
         return _discrepancy(
             "name_minor_variation", f"{who.capitalize()} name spelling differs", field, a, sa, b, sb, docs, "medium",

@@ -32,10 +32,10 @@ class DocumentProcessingResult:
     fields: dict[str, ExtractedField]
 
 
-def process_document(data: bytes, mime_type: str, *, ocr_engine: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None,
+def process_document(data: bytes, mime_type: str, *, ocr_engine: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None, ocr_languages: str = "eng+hin",
                      classification_min_confidence: float = 0.55, extraction_min_confidence: float = 0.6, forced_type: str | None = None) -> DocumentProcessingResult:
     """OCR -> classification -> extraction for one file. Raises on engine failure (caller records it)."""
-    ocr = run_ocr(data, mime_type, engine_name=ocr_engine, dpi=dpi, tesseract_cmd=tesseract_cmd)
+    ocr = run_ocr(data, mime_type, engine_name=ocr_engine, dpi=dpi, tesseract_cmd=tesseract_cmd, languages=ocr_languages)
     cls = classify(ocr.full_text, classification_min_confidence)
     doc_type = forced_type or cls.doc_type
     fields = extract_fields(doc_type, ocr.pages, extraction_min_confidence) if doc_type != "unknown" else {}

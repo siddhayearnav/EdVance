@@ -48,7 +48,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 
 ## Tests performed
 
-- **Backend pytest: 44 passed** (about 72 s) against PostgreSQL 16 with real Tesseract 5.3.4 and inline QC. Covers each AI stage on synthetic documents (classification of all 11 samples, extraction values, invalid file rejection, name matching, tolerances), auth and permissions isolation, clean application → PASS → eligibility → decision (including a manager without decision authority being refused), discrepant → REVIEW → resolve → request documents → replace → re-run, missing document → INCOMPLETE → resubmit → QC_CLEARED, simulated OCR outage → REVIEW with `pipeline_complete=false`, analytics and system health.
+- **Backend pytest: 116 passed** against PostgreSQL 16 with real Tesseract 5.3.4 and inline QC. Covers each AI stage on synthetic documents (classification of all 11 samples, extraction values, invalid file rejection, name matching, tolerances), auth and permissions isolation, clean application → PASS → eligibility → decision (including a manager without decision authority being refused), discrepant → REVIEW → resolve → request documents → replace → re-run, missing document → INCOMPLETE → resubmit → QC_CLEARED, simulated OCR outage → REVIEW with `pipeline_complete=false`, analytics and system health.
 - **Frontend**: `tsc --noEmit` clean; `next build` succeeds (33 routes).
 - **End to end on a live stack** (uvicorn + Celery worker + Redis + PostgreSQL + `next start`): `scripts/seed_demo.py` through the Next.js proxy produced PASS, REVIEW and INCOMPLETE for the three scenarios via the Celery worker (about 3 s per QC run). Headless Chrome (Playwright) logged in as student, manager and admin and loaded about 20 pages across the three portals (dashboards, QC report, verification page, every admin page) with no page errors; an admin reassigned an application through the UI, and a manager corrected a date of birth on the verification page, which recorded previous value, corrected value, reviewer and reason in the history.
 - Unauthenticated document preview returns 401; previews are served with `no-store` and a restrictive CSP.
@@ -57,7 +57,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 
 - The Docker stack has been run on a Windows laptop (13 Dec 2026): all five containers were healthy and sign-in worked as admin, manager and student. Package downloads timed out during that build, so the backend image reused packages from earlier images. A build from scratch has not been repeated since.
 - PaddleOCR and S3 adapters are implemented but untested.
-- Classification and extraction are rule-based and tuned on synthetic documents. Accuracy on real scans (photos, regional languages, varied layouts) will be lower until patterns are extended and evaluated on real, consented data.
+- Classification and extraction are rule-based and tuned on synthetic documents. Phone photos, Hindi and bilingual layouts are now covered by simulated samples (`python -m scripts.ocr_benchmark`), but accuracy on real paper is still unmeasured, and other regional languages and handwriting are not supported.
 - No external verification (credit bureau, DigiLocker, NSDL PAN, university APIs) by design; credit score is entered manually only with recorded consent.
 - Sign-in throttling is temporary (5 failures per email or 20 per IP address in 15 minutes by default). There is no permanent account lockout.
 - Email goes to students only and has not been tested with a real provider. No SMS.
@@ -69,7 +69,7 @@ The MVP is functionally complete: all three portals, the 7-stage QC engine, elig
 1. Build the Docker images from scratch on a clean machine and load the demo data.
 2. Add CSRF tokens if the cookie policy is relaxed from SameSite=Lax.
 3. Commit a Playwright E2E suite based on the ad hoc run (student submit → manager verify → decision).
-4. Evaluate OCR and extraction on a representative anonymised document set; add more layouts and Hindi support (`tesseract-ocr-hin`).
+4. Evaluate OCR and extraction on a representative anonymised document set; add more layouts and regional languages.
 
 ## Continuing development
 

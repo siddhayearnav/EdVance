@@ -14,28 +14,38 @@ from ai_engine.types import OCRResult, PageText
 TEXT_LAYER_MIN_CHARS = 40
 
 
-def _ocr_image(engine: OCREngine, img: np.ndarray, page_no: int) -> PageText:
-    processed, _info = preprocess(img)
-    text, conf, words = engine.recognize(processed)
-    if words < 5:
-        # Binarisation occasionally hurts clean renders; retry on the plain grayscale image.
-        import cv2
+# A page read at least this well is the right way up, so the other directions are not tried.
+UPRIGHT_MIN_CONFIDENCE = 0.75
+UPRIGHT_MIN_WORDS = 8
 
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
-        t2, c2, w2 = engine.recognize(gray)
-        if w2 > words:
-            text, conf, words = t2, c2, w2
+
+def _ocr_image(engine: OCREngine, img: np.ndarray, page_no: int) -> PageText:
+    def read(turn: int) -> tuple[str, float, int]:
+        return engine.recognize(preprocess(np.rot90(img, -turn // 90).copy() if turn else img)[0])
+
+    def clear(r: tuple[str, float, int]) -> bool:
+        return r[1] >= UPRIGHT_MIN_CONFIDENCE and r[2] >= UPRIGHT_MIN_WORDS
+
+    results = {0: read(0)}
+    if not clear(results[0]):
+        # Photos often arrive sideways or upside down. Try the likely direction first, then the rest.
+        guess = engine.detect_rotation(preprocess(img)[0])
+        for turn in sorted((90, 180, 270), key=lambda t: t != guess):
+            results[turn] = read(turn)
+            if clear(results[turn]):
+                break
+    text, conf, words = max(results.values(), key=lambda r: r[1] * min(r[2], 30))
     return PageText(page=page_no, text=text, confidence=conf, method=engine.name, word_count=words)
 
 
-def run_ocr(data: bytes, mime_type: str, *, engine: OCREngine | None = None, engine_name: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None) -> OCRResult:
+def run_ocr(data: bytes, mime_type: str, *, engine: OCREngine | None = None, engine_name: str = "tesseract", dpi: int = 200, tesseract_cmd: str | None = None, languages: str = "eng+hin") -> OCRResult:
     pages: list[PageText] = []
     _engine = engine
 
     def get_engine() -> OCREngine:
         nonlocal _engine
         if _engine is None:
-            _engine = build_engine(engine_name, tesseract_cmd)
+            _engine = build_engine(engine_name, tesseract_cmd, languages)
         return _engine
 
     if mime_type == "application/pdf":
