@@ -105,6 +105,8 @@ def inspect_image(data: bytes, mime: str) -> tuple[int, dict]:
     Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
     try:
         with Image.open(io.BytesIO(data)) as img:
+            if img.width * img.height > MAX_IMAGE_PIXELS:  # Pillow itself only warns up to twice its limit
+                raise IngestionError("image_too_large", "The image resolution is too large")
             img.verify()  # structural integrity
         with Image.open(io.BytesIO(data)) as img:
             img.load()  # full decode catches truncated files

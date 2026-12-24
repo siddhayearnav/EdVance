@@ -80,6 +80,9 @@ class Extractor:
         f = self.labelled(name, labels, NAME_VALUE, _name, below=below, skip=skip)
         if f.value:
             f.value = NAME_END.sub("", f.value).strip(" .")
+            if re.search(r"\b[A-Z][a-z]", f.value):  # "Meera lyer": in most fonts a capital I looks like a small l
+                f.value = re.sub(r"\bl(?=[a-z])", "I", f.value)
+                f.normalized_value = _name(f.value)
         return f
 
     def pattern(self, name: str, regex: str, normaliser: Callable[[str], str | None] | None = None, flags: int = 0, reliability: float = PATTERN_RELIABILITY) -> ExtractedField:
@@ -107,7 +110,7 @@ def _name(v: str) -> str | None:
 
 
 def _pan(v: str) -> str | None:
-    n = normalize_id(v) or ""
+    n = normalize_id(re.sub(r"[}\]]$", "J", v.strip())) or ""  # Tesseract reads a final J as a bracket
     if len(n) == 11 and n[-1] == n[-2]:  # OCR sometimes doubles the last letter ("1234kK")
         n = n[:-1]
     return n if len(n) == 10 else None
@@ -180,7 +183,7 @@ def extract_identity(x: Extractor, doc_type: str) -> list[ExtractedField]:
     gender = x.pattern("gender", r"\b(male|female|transgender)\b", lambda v: v.lower(), re.IGNORECASE, HEURISTIC_RELIABILITY)
     fields.append(gender)
     if doc_type == "pan_card":
-        fields.append(x.pattern("document_number", r"\b([A-Z]{5} ?(?:[0-9] ?){4}[A-Za-z]{1,2})\b", _pan))
+        fields.append(x.pattern("document_number", r"\b([A-Z]{5} ?(?:[0-9] ?){4}(?:[A-Za-z]{1,2}\b|[}\]](?!\S)))", _pan))
         fields.append(x.person("father_name", [r"father'?s?\s*name", r"पिता\s*का\s*नाम(?=\s*[:\-–])"], below=True))
     elif doc_type == "aadhaar":
         num = x.pattern("document_number", r"(?<!\d )\b((?:\d{4}|X{4}) (?:\d{4}|X{4}) \d{4})\b(?! \d{4})", lambda v: "XXXXXXXX" + v.replace(" ", "")[-4:])

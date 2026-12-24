@@ -1,12 +1,14 @@
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 PAN_RE = r"^[A-Z]{5}[0-9]{4}[A-Z]$"
-Money = Decimal
+# Rupees and paise. The ceiling keeps every total inside its database column.
+Money = Annotated[Decimal, Field(le=1_000_000_000, decimal_places=2)]
+Marks = Annotated[Decimal, Field(le=100_000, decimal_places=2)]
 
 
 class PersonalIn(BaseModel):
@@ -75,9 +77,9 @@ class AcademicRecordIn(BaseModel):
     examination: str | None = Field(None, max_length=200)
     institution: str | None = Field(None, max_length=255)
     board_or_university: str | None = Field(None, max_length=255)
-    marks_obtained: Decimal | None = Field(None, ge=0)
-    max_marks: Decimal | None = Field(None, gt=0)
-    percentage: Decimal | None = Field(None, ge=0, le=100)
+    marks_obtained: Marks | None = Field(None, ge=0)
+    max_marks: Marks | None = Field(None, gt=0)
+    percentage: Decimal | None = Field(None, ge=0, le=100, decimal_places=2)
     passing_year: int | None = Field(None, ge=1980, le=2100)
 
     @model_validator(mode="after")

@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 
 
 class AppError(Exception):
@@ -65,6 +65,11 @@ def register_error_handlers(app: FastAPI) -> None:
             status_code=422,
             content={"error": {"code": "validation_error", "message": "Some fields are invalid", "details": {"fields": errors}}},
         )
+
+    @app.exception_handler(DataError)
+    async def data_handler(_: Request, exc: DataError):
+        # e.g. a number too large for its column, or a NUL character in text
+        return JSONResponse(status_code=422, content={"error": {"code": "validation_error", "message": "Some values are not valid", "details": {}}})
 
     @app.exception_handler(IntegrityError)
     async def integrity_handler(_: Request, exc: IntegrityError):
