@@ -8,15 +8,15 @@
 | Node.js | 22 | for the Next.js 16 frontend |
 | PostgreSQL | 16 | |
 | Redis | 7 | Celery broker and result backend |
-| Tesseract OCR | 5.3 | with English language data |
+| Tesseract OCR | 5.3 | with English and Hindi language data |
 
 Ubuntu/Debian:
 
 ```bash
-sudo apt-get install -y postgresql redis-server tesseract-ocr tesseract-ocr-eng libgl1 libglib2.0-0
+sudo apt-get install -y postgresql redis-server tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-osd fonts-noto-core libgl1 libglib2.0-0
 ```
 
-macOS: `brew install postgresql@16 redis tesseract`. Windows: use WSL2 or Docker.
+macOS: `brew install postgresql@16 redis tesseract tesseract-lang`. Windows: use WSL2 or Docker.
 
 ## 1. Environment variables
 
@@ -43,6 +43,7 @@ Important optional settings:
 | `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | | S3 adapter, not yet tested against a real bucket. Keep the bucket private. |
 | `MAX_UPLOAD_MB` | `10` | Per-file upload limit |
 | `OCR_ENGINE` | `tesseract` | `tesseract` or `paddle` (see OCR_WORKERS.md) |
+| `OCR_LANGUAGES` | `eng+hin` | Tesseract language packs. A missing pack is skipped with a warning and shown under System monitoring |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | Only needed if the browser calls the API directly |
 | `EMAIL_BACKEND` | `console` | `console`, `smtp` or `off` (see Email below) |

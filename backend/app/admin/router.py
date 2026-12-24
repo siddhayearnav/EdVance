@@ -517,6 +517,13 @@ def system_health(admin: User = Depends(require_admin), db: Session = Depends(ge
         except Exception:
             ver = "unknown"
         out["ocr"] = {"status": "ok", "engine": settings.ocr_engine, "tesseract": ver}
+        try:
+            installed = subprocess.run([tess, "--list-langs"], capture_output=True, text=True, timeout=5).stdout.split()
+            missing = [lang for lang in settings.ocr_languages.split("+") if lang not in installed]
+        except Exception:
+            missing = []
+        if missing:
+            out["ocr"].update(status="degraded", error=f"Tesseract language packs not installed: {', '.join(missing)}")
     else:
         out["ocr"] = {"status": "error", "engine": settings.ocr_engine, "error": "tesseract binary not found"}
     since = datetime.now(timezone.utc) - timedelta(hours=24)
