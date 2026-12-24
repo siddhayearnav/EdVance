@@ -108,6 +108,20 @@ def name_similarity(a: str | None, b: str | None) -> float:
     return round(max(token_sort, token_set * 0.95), 3)
 
 
+# Aadhaar numbers (12 digits) and virtual IDs (16), including digits that OCR spaced out
+_AADHAAR_NUMBER = re.compile(r"(?<![\d/.\-])((?:\d[ \-]?){8}(?:(?:\d[ \-]?){4})?)((?:\d ?){3}\d)(?![\d/.])")
+
+
+def mask_aadhaar(text: str) -> str:
+    """Keep only the last four digits, as the application promises and UIDAI rules expect."""
+    return _AADHAAR_NUMBER.sub(lambda m: re.sub(r"\d", "X", m.group(1)) + m.group(2), ascii_digits(text))
+
+
+def mask_labelled_aadhaar(text: str) -> str:
+    """The same for other documents, only on lines that mention Aadhaar, so account and phone numbers survive."""
+    return "\n".join(mask_aadhaar(line) if re.search(r"aadha?ar|\buid\b|आधार", line, re.IGNORECASE) else line for line in text.split("\n"))
+
+
 def parse_date(value: str | None) -> date | None:
     if not value:
         return None

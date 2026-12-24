@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.applications.schemas import ApplicationCreate, ApplicationUpdate, ReasonIn
 from app.applications.serializers import jv, serialize_application, serialize_application_summary
+from ai_engine.normalize import normalize_org
 from app.applications.workflow import STUDENT_EDITABLE, STUDENT_WITHDRAWABLE, transition
 from app.audit.service import record_audit
 from app.core.database import get_db
@@ -116,6 +117,17 @@ def get_application(application_id: uuid.UUID, user: User = Depends(get_current_
     return serialize_application(db, app)
 
 
+def _unlink_edited_catalogue_entries(db: Session, app: Application) -> None:
+    """Eligibility trusts the linked institution (recognised, premier, ...), so the link must be the one the
+    applicant named. Typing another name after choosing from the list means it is not that institution."""
+    inst = db.get(Institution, app.institution_id) if app.institution_id else None
+    if inst is None or normalize_org(inst.name) != normalize_org(app.institution_name):
+        app.institution_id = app.course_id = None
+    course = db.get(Course, app.course_id) if app.course_id else None
+    if course is None or course.institution_id != app.institution_id or course.name != app.course_name:
+        app.course_id = None
+
+
 def _apply_update(db: Session, app: Application, body: ApplicationUpdate) -> list[str]:
     changed = []
     if body.personal:
@@ -139,6 +151,7 @@ def _apply_update(db: Session, app: Application, body: ApplicationUpdate) -> lis
             data.setdefault("course_duration_months", course.duration_months)
         for k, v in data.items():
             setattr(app, k, v)
+        _unlink_edited_catalogue_entries(db, app)
         changed.append("course")
     if body.loan:
         data = body.loan.model_dump(exclude_unset=True)
@@ -253,6 +266,12 @@ def withdraw_application(application_id: uuid.UUID, body: ReasonIn, request: Req
 def application_history(application_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     app = load_application_for_user(db, user, application_id)
     rows = db.scalars(select(ApplicationStatusHistory).where(ApplicationStatusHistory.application_id == app.id).order_by(ApplicationStatusHistory.created_at)).all()
+    if user.role_name == RoleName.STUDENT:
+        # The credit assessment and the officer's internal notes are not shown to applicants
+        public = {"ELIGIBILITY_ASSESSED": "Eligibility assessed", "QC_CLEARED": "Document checks completed"}
+        for r in rows:
+            db.expunge(r)
+            r.reason = public.get(r.to_status, r.reason)
     names = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_([r.changed_by for r in rows if r.changed_by])))}
     return [
         {"id": str(r.id), "from_status": r.from_status, "to_status": r.to_status, "reason": r.reason, "changed_by": names.get(r.changed_by), "created_at": jv(r.created_at)}

@@ -170,7 +170,7 @@ def _to_document_data(doc: Document, version: DocumentVersion) -> DocumentData:
         human = r.status in ("confirmed", "corrected")
         fields[r.field_name] = ExtractedField(r.field_name, r.value, r.normalized_value or r.value, 1.0 if human else r.confidence, r.source_page,
                                               "extracted" if human else r.status, r.evidence)
-    ok = version.processing_status == "done"
+    ok = version.processing_status == "done" or doc.status == "VERIFIED"  # an officer read what the machine could not
     return DocumentData(
         document_id=str(doc.id), label=_document_label(doc, version), declared_type=doc.declared_type, effective_type=doc.effective_type,
         classification_confidence=1.0 if doc.verified_type else (doc.classification_confidence or 0.0), belongs_to=doc.belongs_to,
@@ -242,6 +242,8 @@ def load_requirements(db: Session, app: Application) -> list[dict]:
 def _external_duplicates(db: Session, app: Application, docs: list[tuple[Document, DocumentVersion]]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for doc, v in docs:
+        if doc.effective_type == "fee_structure":
+            continue  # the college gives every student the same sheet
         refs = db.scalars(
             select(Application.reference_no).join(Document, Document.application_id == Application.id).join(DocumentVersion, DocumentVersion.document_id == Document.id)
             .where(DocumentVersion.sha256 == v.sha256, Application.id != app.id, Document.status != "DELETED").distinct()
@@ -301,7 +303,9 @@ def _run(report_id: str, force: set[str]) -> str:
         active = [(d, d.current_version) for d in app.documents if d.status != "DELETED" and d.current_version is not None]
         texts: dict[str, str] = {}
         for doc, version in active:
-            needs = version.processing_status != "done" or str(doc.id) in force
+            verified = doc.status == "VERIFIED"
+            unreadable = verified and version.processing_status == "failed"  # reading it again would only fail again
+            needs = (version.processing_status != "done" and not unreadable) or str(doc.id) in force
             if needs:
                 version.processing_status = "processing"
                 doc.status = "PROCESSING"
@@ -324,13 +328,14 @@ def _run(report_id: str, force: set[str]) -> str:
                     version.processing_status = "done"
                     version.processing_error = None
                     version.processed_at = _now()
-                    doc.status = "PROCESSED" if doc.status != "VERIFIED" else doc.status
+                    doc.status = "VERIFIED" if verified else "PROCESSED"
                 except Exception as exc:
                     log.exception("Document %s processing failed", doc.id)
                     version.processing_status = "failed"
                     version.processing_error = f"{type(exc).__name__}: {exc}"[:2000]
-                    doc.status = "FAILED"
-                    stage["ocr"] = "failed"
+                    doc.status = "VERIFIED" if verified else "FAILED"
+                    if not verified:
+                        stage["ocr"] = "failed"
                 db.commit()
             texts[str(doc.id)] = version.ocr_text or ""
 
@@ -344,7 +349,10 @@ def _run(report_id: str, force: set[str]) -> str:
             stage_status=stage, external_duplicates=_external_duplicates(db, app, active), tolerances=tol_rule.config if tol_rule else None, today=date.today(),
         )
 
-        report = db.get(QualityCheckReport, uuid.UUID(report_id))
+        report = db.get(QualityCheckReport, uuid.UUID(report_id), with_for_update=True, populate_existing=True)
+        if not report.is_current or report.status != QCStatus.PROCESSING.value:
+            log.warning("Discarding QC run %s: it was released or superseded while running", report_id)
+            return report.status
         for f in outcome.findings:
             db.add(ValidationResult(
                 report_id=report.id, category=f.category, code=f.code, title=f.title[:255], status=f.status, severity=f.severity, field_name=f.field_name,

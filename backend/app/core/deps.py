@@ -99,8 +99,11 @@ def load_application_for_user(db: Session, user: User, application_id: uuid.UUID
     - Loan managers may read any submitted application (queue triage) but may only
       perform write actions on applications assigned to them.
     - Administrators may read everything; write actions are limited to administrative endpoints.
+
+    With `write`, the row is locked until the transaction ends. Every change to an application starts
+    here, so two requests can never both act on the same status (submit and edit, or two decisions).
     """
-    app = db.get(Application, application_id)
+    app = db.get(Application, application_id, with_for_update=True, populate_existing=True) if write else db.get(Application, application_id)
     if app is None:
         raise NotFound("Application not found")
     role = user.role_name

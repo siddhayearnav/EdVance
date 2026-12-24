@@ -21,5 +21,6 @@ USER edvance
 ENV STORAGE_LOCAL_ROOT=/data/private
 
 EXPOSE 8000
+# Idle connections stay open longer than the web proxy keeps them, so it never reuses one that is closing.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl -fsS http://localhost:8000/api/health || exit 1
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--timeout-keep-alive", "75"]

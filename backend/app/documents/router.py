@@ -1,5 +1,7 @@
+import logging
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import Response
@@ -20,6 +22,7 @@ from app.models.enums import ApplicationStatus, DocumentType, RoleName
 from app.quality_check.service import enqueue_quality_check, recover_stale_run
 
 router = APIRouter(tags=["documents"])
+log = logging.getLogger("edvance.documents")
 
 UPLOADABLE_TYPES = [t.value for t in DocumentType if t != DocumentType.UNKNOWN]
 
@@ -46,7 +49,8 @@ def _store_version(db: Session, doc: Document, version_no: int, data: bytes, ing
     try:
         storage.save(key, data)
     except StorageError as e:
-        raise BadRequest(f"Could not store the file: {e}")
+        log.error("Could not store %s: %s", key, e)
+        raise BadRequest("The file could not be stored. Please try again.")
     safe_name = "".join(c for c in (filename or "document") if c.isalnum() or c in "._- ")[:200] or "document"
     v = DocumentVersion(
         document_id=doc.id, version_no=version_no, storage_key=key, original_filename=safe_name, mime_type=ing.mime_type, size_bytes=ing.size_bytes,
@@ -101,6 +105,10 @@ def _load_doc(db: Session, user: User, document_id: uuid.UUID, write: bool = Fal
     if doc is None or doc.status == "DELETED":
         raise NotFound("Document not found")
     load_application_for_user(db, user, doc.application_id, write=write)
+    if write:
+        db.refresh(doc)  # it may have changed while waiting for the application's lock
+        if doc.status == "DELETED":
+            raise NotFound("Document not found")
     return doc
 
 
@@ -122,7 +130,7 @@ def _stream(db: Session, user: User, doc: Document, version: DocumentVersion, re
         content=data,
         media_type=version.mime_type,
         headers={
-            "Content-Disposition": f'{disposition}; filename="{version.original_filename}"',
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(version.original_filename)}",  # names can be in any script
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
             # Chrome refuses to render PDFs inside a CSP sandbox, so PDFs get a strict policy without it.

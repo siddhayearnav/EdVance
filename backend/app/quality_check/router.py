@@ -31,6 +31,11 @@ REPORT_FIELDS = [
 ]
 
 
+def _for_student(result: dict) -> dict:
+    """What the applicant should fix, without how the officer judged it."""
+    return {k: v for k, v in result.items() if k not in ("resolution", "resolution_reason", "resolved_at", "resolved_by", "requires_manual_review")}
+
+
 def serialize_report(db: Session, report: QualityCheckReport, *, for_student: bool = False) -> dict:
     d = row(report, REPORT_FIELDS)
     names = {}
@@ -47,7 +52,9 @@ def serialize_report(db: Session, report: QualityCheckReport, *, for_student: bo
         results.append(x)
     if for_student:
         # Students see what they need to fix, not internal screening details
-        d["results"] = [r for r in results if r["category"] in ("completeness", "cross_validation") and r["status"] != "pass"]
+        d["results"] = [_for_student(r) for r in results if r["category"] in ("completeness", "cross_validation") and r["status"] != "pass"]
+        d["status_reasons"] = [r["title"] for r in d["results"]]
+        d["resolved_by"] = d["resolution_note"] = d["overall_confidence"] = None
         d["risk_flags"] = []
         d["error"] = None
         d["summary"] = {k: v for k, v in (report.summary or {}).items() if k in ("documents_missing", "checklist", "disclaimer")}
@@ -123,7 +130,8 @@ def qc_discrepancies(application_id: uuid.UUID, user: User = Depends(get_current
     rep = _current_report(db, app.id)
     if rep is None:
         return []
-    return [row(r, RESULT_FIELDS) for r in rep.results if r.category == "cross_validation" and r.status != "pass"]
+    found = [row(r, RESULT_FIELDS) for r in rep.results if r.category == "cross_validation" and r.status != "pass"]
+    return [_for_student(r) for r in found] if user.role_name == RoleName.STUDENT else found
 
 
 class ResolveIn(BaseModel):

@@ -12,6 +12,7 @@ from ai_engine.ocr.preprocess import decode_image, preprocess
 from ai_engine.types import OCRResult, PageText
 
 TEXT_LAYER_MIN_CHARS = 40
+MAX_PAGE_PIXELS = 25_000_000  # an A3 page at 300 dpi is 17 million
 
 
 # A page read at least this well is the right way up, so the other directions are not tried.
@@ -58,7 +59,9 @@ def run_ocr(data: bytes, mime_type: str, *, engine: OCREngine | None = None, eng
                 if len(layer) >= TEXT_LAYER_MIN_CHARS:
                     pages.append(PageText(page=i, text=layer, confidence=0.99, method="pdf_text_layer", word_count=len(layer.split())))
                     continue
-                pix = page.get_pixmap(dpi=dpi)
+                # A page can claim to be metres wide; render it smaller instead of running out of memory
+                pixels = page.rect.width * page.rect.height * (dpi / 72) ** 2
+                pix = page.get_pixmap(dpi=max(1, int(dpi * min(1.0, (MAX_PAGE_PIXELS / pixels) ** 0.5))))
                 img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
                 if pix.n == 4:
                     img = img[:, :, :3]

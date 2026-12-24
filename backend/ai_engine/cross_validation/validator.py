@@ -86,7 +86,8 @@ def cross_validate(form: dict, documents: list[DocumentData], tolerances: Tolera
     t = tolerances or Tolerances()
     out: list[Finding] = []
     docs = [d for d in documents if d.processing_ok]
-    student_docs = [d for d in docs if d.belongs_to == "student"]
+    # Marksheets and admission letters are always the student's, whoever the uploader says they belong to
+    student_docs = [d for d in docs if d.belongs_to == "student" or d.effective_type in ACADEMIC_TYPES | {"admission_letter"}]
     by_type: dict[str, list[DocumentData]] = {}
     for d in docs:
         by_type.setdefault(d.effective_type, []).append(d)
@@ -209,6 +210,9 @@ def cross_validate(form: dict, documents: list[DocumentData], tolerances: Tolera
                 ))
         if primary and primary.get("full_name") and d.value("holder_name"):
             out.append(compare_names("income_holder", primary["full_name"], "Co-applicant name (form)", d.fields["holder_name"].value, d.label, [d.document_id], t, who="co-applicant"))
+        elif primary and primary.get("full_name"):
+            out.append(_discrepancy("income_holder_unread", "Income certificate holder not confirmed", "income_holder", primary["full_name"], "Co-applicant name (form)", None, d.label,
+                                    [d.document_id], "medium", f"The holder's name could not be read from {d.label}.", "Check that the certificate is in the co-applicant's name.", status="warn"))
 
     # 8. Expenses: requested amount and declared tuition vs fee structure
     for d in by_type.get("fee_structure", []):
