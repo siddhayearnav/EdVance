@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start command for the API on Vercel (see vercel.json and docs/VERCEL.md). Secrets come from the project settings.
+# Start command for the API on Vercel (run by start_api.sh, see docs/VERCEL.md). Secrets come from the project settings.
 set -e
 # Vercel sends traffic to port 80, which this unprivileged user may not open, unless the project sets PORT.
 : "${PORT:?Set PORT=8000 in the Vercel project settings}"

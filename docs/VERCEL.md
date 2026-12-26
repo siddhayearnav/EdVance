@@ -16,7 +16,7 @@ Vercel pauses the API between requests and keeps no files on its disk, so there 
 | Part | Docker | Vercel |
 |---|---|---|
 | Website | Next.js container | Next.js, built by Vercel |
-| API | FastAPI container | The same image, started by `backend/scripts/start_vercel.sh`; `vercel.json` sends `/api/*` to it |
+| API | FastAPI container | The same image. It runs `backend/scripts/start_vercel.sh` when it finds `VERCEL=1`; `vercel.json` sends `/api/*` to it |
 | Document checks | Celery worker + Redis | Inside the submit request. No Redis needed. |
 | Uploads | Private volume | Private Vercel Blob store (`STORAGE_BACKEND=vercel_blob`) |
 | Database | PostgreSQL container | Neon (any hosted PostgreSQL works) |
@@ -38,6 +38,7 @@ A check that is still reading documents after 200 seconds stops and goes to manu
    | Variable | Value |
    |---|---|
    | `PORT` | `8000` |
+   | `ENVIRONMENT` | `production` |
    | `SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
    | `STORAGE_ENCRYPTION_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep a copy: without it, uploaded documents cannot be read. |
    | `SEED_ADMIN_PASSWORD` | password for `admin@edvance-demo.in` |
