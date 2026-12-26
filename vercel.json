@@ -15,8 +15,7 @@
     "api": {
       "root": "backend/",
       "runtime": "container",
-      "entrypoint": "Dockerfile",
-      "command": ["sh", "scripts/start_vercel.sh"]
+      "entrypoint": "Dockerfile"
     }
   },
   "rewrites": [
