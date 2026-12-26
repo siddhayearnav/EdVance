@@ -193,7 +193,7 @@ export default function DocumentVerificationPage() {
       {!canAct && <Alert variant="info" className="mb-4">Read-only view. Only the assigned officer can verify documents while the application is under review.</Alert>}
       {cv?.processing_error && <Alert variant="danger" className="mb-4" title="Processing error">{cv.processing_error}</Alert>}
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
         {/* LEFT: original document */}
         <Card className="xl:sticky xl:top-4 xl:self-start">
           <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
@@ -245,7 +245,7 @@ export default function DocumentVerificationPage() {
                   <div key={f.id} className={cn("rounded-md border p-3", f.status === "low_confidence" && "border-warning/30 bg-warning-well", f.status === "not_found" && "border-danger/30 bg-danger-well")}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{titleCase(f.field_name)}</div>
+                        <div className="text-xs font-medium text-muted-foreground">{titleCase(f.field_name)}</div>
                         <div className="mt-0.5 break-words font-medium">{f.value ?? <span className="text-muted-foreground italic">not found</span>}</div>
                         {f.normalized_value && f.normalized_value !== f.value && <div className="text-xs text-muted-foreground">Normalised: {f.normalized_value}</div>}
                         {f.original_value && f.original_value !== f.value && <div className="text-xs text-muted-foreground">OCR read: <span className="line-through">{f.original_value}</span></div>}
@@ -331,11 +331,11 @@ export default function DocumentVerificationPage() {
                   <>
                     <KeyValue items={[["Detected type", titleCase(cls.doc_type)], ["Confidence", <ConfidencePill key="c" value={cls.confidence} />], ["Above threshold", cls.confident ? "Yes" : "No"]]} />
                     <div>
-                      <div className="mb-1 text-xs font-medium uppercase text-muted-foreground">Evidence</div>
+                      <div className="mb-1 text-xs font-medium text-muted-foreground">Evidence</div>
                       <ul className="list-disc pl-5 text-xs">{cls.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
                     </div>
                     <div>
-                      <div className="mb-1 text-xs font-medium uppercase text-muted-foreground">Scores by type</div>
+                      <div className="mb-1 text-xs font-medium text-muted-foreground">Scores by type</div>
                       <div className="flex flex-wrap gap-1">
                         {Object.entries(cls.scores).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => <Badge key={k} variant="outline">{titleCase(k)} {v.toFixed(1)}</Badge>)}
                       </div>

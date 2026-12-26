@@ -78,7 +78,7 @@ export function ApplicationsTable({ fixedStatus, fixedAssigned, showFilters = tr
             <TableBody>
               {data.items.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="font-medium"><Link className="hover:underline" href={`${applicationsHref(user?.role)}/${a.id}${linkSuffix}`}>{a.reference_no}</Link></TableCell>
+                  <TableCell className="font-medium whitespace-nowrap"><Link className="hover:underline" href={`${applicationsHref(user?.role)}/${a.id}${linkSuffix}`}>{a.reference_no}</Link></TableCell>
                   <TableCell>{a.applicant_name}</TableCell>
                   <TableCell><div className="max-w-[240px] truncate">{a.course_name}</div><div className="max-w-[240px] truncate text-xs text-muted-foreground">{a.institution_name}</div></TableCell>
                   <TableCell className="text-right tabular">{money(a.requested_amount)}</TableCell>

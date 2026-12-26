@@ -44,7 +44,7 @@ export default function AdminOverview() {
           ))}
         </CardContent>
       </Card>
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Portfolio</h2>
+      <h2 className="mb-3 text-xl font-semibold tracking-[-.015em]">Portfolio</h2>
       <AnalyticsDashboard compact />
     </>
   );

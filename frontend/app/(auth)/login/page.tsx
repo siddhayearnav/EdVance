@@ -41,8 +41,8 @@ export default function LoginPage() {
 
   return (
     <div>
-      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-line bg-raised text-brass"><LockKeyhole className="size-5" /></div>
-      <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">Welcome back</h2>
+      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-line bg-raised text-primary"><LockKeyhole className="size-5" /></div>
+      <h2 className="text-4xl font-semibold tracking-[-.03em]">Welcome back</h2>
       <p className="mt-2 text-muted-foreground">Students, loan managers and administrators sign in here.</p>
       <form onSubmit={submit} className="mt-7 space-y-4">
         <ErrorText>{error}</ErrorText>
@@ -57,11 +57,11 @@ export default function LoginPage() {
             </button>
           </span>
         </Field>
-        <p className="text-right text-sm"><Link href="/forgot-password" className="font-bold text-brass hover:underline">Forgot password?</Link></p>
+        <p className="text-right text-sm"><Link href="/forgot-password" className="font-semibold text-primary hover:underline">Forgot password?</Link></p>
         <Button type="submit" size="lg" className="mt-2 w-full" loading={busy}>Sign in <ArrowRight /></Button>
       </form>
       <p className="mt-5 text-center text-sm text-muted-foreground">
-        New applicant? <Link href="/register" className="font-bold text-brass hover:underline">Create an account</Link>
+        New applicant? <Link href="/register" className="font-semibold text-primary hover:underline">Create an account</Link>
       </p>
       <p className="mt-5 rounded-lg border border-line bg-raised p-3.5 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">Demonstration environment.</strong> Use synthetic data only.</p>
     </div>

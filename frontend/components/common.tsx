@@ -9,8 +9,8 @@ export function PageHeader({ title, description, actions, children, eyebrow }: {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        {eyebrow && <p className="mb-1.5 text-sm font-bold text-brass">{eyebrow}</p>}
-        <h1 className="font-display text-[28px] leading-tight font-extrabold tracking-[-.055em] text-foreground sm:text-[34px]">{title}</h1>
+        {eyebrow && <p className="mb-1.5 text-sm font-semibold text-primary">{eyebrow}</p>}
+        <h1 className="text-[28px] leading-tight font-semibold tracking-[-.03em] text-foreground sm:text-[34px]">{title}</h1>
         {description && <div className="mt-1.5 text-sm text-muted-foreground">{description}</div>}
         {children}
       </div>
@@ -25,13 +25,13 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default" }: {
     <Card className="p-4 sm:p-5">
       <div className="flex items-center gap-2.5">
         {Icon && (
-          <span className={cn("grid size-9 shrink-0 place-items-center rounded-[9px]", tones[tone])}>
+          <span className={cn("grid size-9 shrink-0 place-items-center rounded-md", tones[tone])}>
             <Icon className="size-[18px]" />
           </span>
         )}
-        <p className="text-sm font-bold text-muted-foreground">{label}</p>
+        <p className="text-sm font-semibold text-muted-foreground">{label}</p>
       </div>
-      <p className="mt-2.5 font-display text-[26px] leading-tight font-extrabold tracking-[-.055em] tabular text-foreground xl:text-[29px]">{value}</p>
+      <p className="mt-2.5 text-[26px] leading-tight font-semibold tracking-[-.03em] tabular text-foreground xl:text-[29px]">{value}</p>
       {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
     </Card>
   );
@@ -40,10 +40,10 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default" }: {
 export function EmptyState({ title, description, action, icon: Icon = Inbox }: { title: string; description?: string; action?: React.ReactNode; icon?: LucideIcon }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-      <div className="grid size-12 place-items-center rounded-xl border border-line bg-raised text-brass">
+      <div className="grid size-12 place-items-center rounded-lg bg-raised text-primary">
         <Icon className="size-5" />
       </div>
-      <p className="font-display text-lg font-extrabold tracking-[-.035em]">{title}</p>
+      <p className="text-lg font-semibold tracking-[-.015em]">{title}</p>
       {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
@@ -87,8 +87,8 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
         {total === 0 ? "No results" : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total}`}
       </span>
       <div className="flex gap-2">
-        <button className="min-h-9 rounded-lg border border-line bg-raised px-3 font-bold text-foreground hover:bg-line disabled:opacity-40" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-        <button className="min-h-9 rounded-lg border border-line bg-raised px-3 font-bold text-foreground hover:bg-line disabled:opacity-40" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
+        <button className="min-h-9 rounded-lg border border-line bg-raised px-3 font-semibold text-foreground hover:bg-line disabled:opacity-40" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
+        <button className="min-h-9 rounded-lg border border-line bg-raised px-3 font-semibold text-foreground hover:bg-line disabled:opacity-40" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
       </div>
     </div>
   );
