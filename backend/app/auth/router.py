@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.audit.service import record_audit
 from app.auth.password_reset import claim_token, send_reset_link, void_reset_links
@@ -14,6 +15,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_session, get_current_user
 from app.core.errors import BadRequest, Conflict, TooManyRequests, Unauthorized
 from app.core.security import create_session_token, hash_password, verify_password
+from app.mail.sender import delivers_in_request, run_with_fixed_duration
 from app.mail.service import queue_email
 from app.models import AuditLog, LoanManager, Role, Student, User, UserSession
 from app.models.enums import RoleName
@@ -226,9 +228,23 @@ class ForgotPasswordIn(BaseModel):
     email: EmailStr
 
 
+# How long a reset request takes on a serverless host, where the email is sent before the response:
+# long enough for a normal SMTP delivery, and the same whether or not the account exists
+RESET_REQUEST_SECONDS = 5
+
+
 @router.post("/forgot-password", status_code=202)
-def forgot_password(body: ForgotPasswordIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+async def forgot_password(body: ForgotPasswordIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Email a reset link to a student. The answer is the same whether or not the account exists."""
+    email = await run_in_threadpool(_accept_reset_request, body, request, db)
+    if delivers_in_request():
+        await run_with_fixed_duration(send_reset_link, email, seconds=RESET_REQUEST_SECONDS)
+    else:
+        background.add_task(send_reset_link, email)
+    return {"message": "If a student account uses this email, a reset link is on its way."}
+
+
+def _accept_reset_request(body: ForgotPasswordIn, request: Request, db: Session) -> str:
     settings = get_settings()
     email = body.email.lower()
     _serialise_attempts(db, email, _client_ip(request))
@@ -244,8 +260,7 @@ def forgot_password(body: ForgotPasswordIn, request: Request, background: Backgr
         )
     record_audit(db, actor=None, action="auth.password_reset_requested", entity_type="user", details={"email": email}, request=request)
     db.commit()
-    background.add_task(send_reset_link, email)
-    return {"message": "If a student account uses this email, a reset link is on its way."}
+    return email
 
 
 class ResetPasswordIn(BaseModel):

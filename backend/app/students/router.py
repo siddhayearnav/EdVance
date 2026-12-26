@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.applications.serializers import row
 from app.audit.service import record_audit
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_student_profile, require_student
 from app.models import Institution, LoanProduct, LoanRequirement, User
@@ -84,6 +85,11 @@ def catalog_institutions(user: User = Depends(get_current_user), db: Session = D
 @router.get("/catalog/document-types")
 def catalog_document_types(user: User = Depends(get_current_user)):
     return [{"value": t.value, "label": DOCUMENT_TYPE_LABELS[t.value]} for t in DocumentType if t != DocumentType.UNKNOWN]
+
+
+@router.get("/catalog/upload-limit")
+def catalog_upload_limit(user: User = Depends(get_current_user)):
+    return {"max_mb": get_settings().max_upload_mb}
 
 
 @router.get("/catalog/requirements")

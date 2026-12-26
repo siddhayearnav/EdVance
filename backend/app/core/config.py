@@ -19,6 +19,9 @@ class Settings(BaseSettings):
 
     app_name: str = "EDVANCE"
     environment: str = "development"  # development | test | production
+    # Hosts such as Vercel that pause the process between requests and keep no local files: quality checks
+    # and email then run inside the request, because background threads and workers would never finish.
+    serverless: bool = False
 
     # Database
     database_url: str = Field("postgresql+psycopg://edvance:edvance@localhost:5432/edvance", repr=False)
@@ -51,6 +54,7 @@ class Settings(BaseSettings):
     smtp_password: str = Field("", repr=False)
     email_poll_seconds: float = 3  # how often the API checks for email to send; 0 disables sending
     app_base_url: str = "http://localhost:3000"  # public address of the web app, used for links in email
+    vercel_project_production_url: str = ""  # set by Vercel (no scheme); used when APP_BASE_URL is not set
 
     # Redis / Celery
     redis_url: str = "redis://localhost:6379/0"
@@ -58,9 +62,12 @@ class Settings(BaseSettings):
     qc_execution_mode: str = "celery"
     # A run still PROCESSING after this long is treated as dead (must exceed the Celery hard time limit of 15 min)
     qc_stale_after_minutes: int = 30
+    # Serverless only: stop starting new documents after this long, so the run is recorded as REVIEW
+    # before the host kills the request (Vercel's free plan allows 300 seconds)
+    qc_request_budget_seconds: int = 200
 
     # Document storage
-    storage_backend: str = "local"  # local | s3
+    storage_backend: Literal["local", "s3", "vercel_blob"] = "local"
     storage_local_root: str = "./storage/private"
     storage_encryption_key: str | None = Field(None, repr=False)  # Fernet key: encrypts uploads at rest. Required in production
     s3_bucket: str | None = None
@@ -89,6 +96,15 @@ class Settings(BaseSettings):
                 raise ValueError("STORAGE_ENCRYPTION_KEY is not a Fernet key (see .env.example for how to make one)") from None
         return v or None
 
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, v: str) -> str:
+        """Hosted databases hand out postgres:// or postgresql:// addresses; SQLAlchemy needs the driver named."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def split_origins(cls, v):
@@ -103,6 +119,27 @@ class Settings(BaseSettings):
     @classmethod
     def strip_trailing_slash(cls, v: str) -> str:
         return v.rstrip("/")
+
+    @model_validator(mode="after")
+    def default_app_base_url(self):
+        if "app_base_url" not in self.model_fields_set and self.vercel_project_production_url:
+            self.app_base_url = "https://" + self.vercel_project_production_url.rstrip("/")
+        return self
+
+    @model_validator(mode="after")
+    def serverless_is_supported(self):
+        if not self.serverless:
+            return self
+        problems = []
+        if self.qc_execution_mode != "inline":
+            problems.append("QC_EXECUTION_MODE must be 'inline' (there is no worker)")
+        if self.storage_backend == "local":
+            problems.append("STORAGE_BACKEND must be 'vercel_blob' or 's3' (local files are lost)")
+        if self.max_upload_mb > 4:
+            problems.append("MAX_UPLOAD_MB must be 4 or less (larger requests are refused before they reach the API)")
+        if problems:
+            raise ValueError("Unsupported serverless configuration: " + "; ".join(problems))
+        return self
 
     @model_validator(mode="after")
     def smtp_is_complete(self):
@@ -123,8 +160,8 @@ class Settings(BaseSettings):
         problems = []
         if not self.cookie_secure:
             problems.append("COOKIE_SECURE must be true (serve over HTTPS)")
-        if self.qc_execution_mode != "celery":
-            problems.append("QC_EXECUTION_MODE must be 'celery' (inline mode is for development only)")
+        if self.qc_execution_mode != "celery" and not self.serverless:
+            problems.append("QC_EXECUTION_MODE must be 'celery' (inline mode is for development and SERVERLESS=true only)")
         if "change-me" in self.secret_key:
             problems.append("SECRET_KEY still has the example value")
         if any(o.startswith("http://") and "localhost" not in o and "127.0.0.1" not in o for o in self.cors_origins) or "*" in self.cors_origins:

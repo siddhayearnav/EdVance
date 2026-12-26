@@ -22,3 +22,4 @@ RapidFuzz==3.14.7
 python-dateutil==2.9.0.post0
 httpx==0.29.0  # used by scripts/seed_demo.py
 boto3==1.44.23  # S3 document storage (STORAGE_BACKEND=s3)
+vercel-blob==0.6.5  # Vercel document storage (STORAGE_BACKEND=vercel_blob)

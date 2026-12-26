@@ -14,6 +14,7 @@ import { bytes, cn, date } from "@/lib/utils";
 import type { AppDocument } from "@/types";
 
 interface Requirement { id: string; code: string; name: string; description: string | null; accepted_types: string[]; level: string; min_count: number }
+const tooLarge = (file: File | null, maxMb: number | undefined) => !!file && !!maxMb && file.size > maxMb * 1024 * 1024;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
 
 export function DocumentManager({ applicationId, loanProductId, documents, editable, onChange }: {
@@ -21,6 +22,7 @@ export function DocumentManager({ applicationId, loanProductId, documents, edita
 }) {
   const types = useApi<{ value: string; label: string }[]>("/catalog/document-types");
   const reqs = useApi<Requirement[]>(`/catalog/requirements${loanProductId ? `?loan_product_id=${loanProductId}` : ""}`);
+  const maxMb = useApi<{ max_mb: number }>("/catalog/upload-limit").data?.max_mb;
   const [docType, setDocType] = useState("pan_card");
   const [belongsTo, setBelongsTo] = useState("student");
   const [file, setFile] = useState<File | null>(null);
@@ -93,7 +95,7 @@ export function DocumentManager({ applicationId, loanProductId, documents, edita
       <div className="space-y-4">
         {editable && (
           <Card>
-            <CardHeader><CardTitle>Upload a document</CardTitle><CardDescription>PDF, JPG or PNG up to 10 MB. Files are stored privately and are never publicly accessible.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Upload a document</CardTitle><CardDescription>PDF, JPG or PNG{maxMb ? ` up to ${maxMb} MB` : ""}. Files are stored privately and are never publicly accessible.</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Document type">
@@ -112,9 +114,10 @@ export function DocumentManager({ applicationId, loanProductId, documents, edita
                 <FileUp className="size-5 text-muted-foreground" />
                 <span className="font-medium">{file ? file.name : "Choose a file"}</span>
                 <span className="text-xs text-muted-foreground">{file ? bytes(file.size) : "Click to browse"}</span>
+                {tooLarge(file, maxMb) && <span className="text-xs font-medium text-destructive">This file is over the {maxMb} MB limit. Choose a smaller one.</span>}
                 <input ref={inputRef} type="file" accept={ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>
-              <Button onClick={upload} disabled={!file} loading={busy} className="w-full"><FileUp /> Upload</Button>
+              <Button onClick={upload} disabled={!file || tooLarge(file, maxMb)} loading={busy} className="w-full"><FileUp /> Upload</Button>
             </CardContent>
           </Card>
         )}
@@ -146,12 +149,12 @@ export function DocumentManager({ applicationId, loanProductId, documents, edita
           </CardContent>
         </Card>
       </div>
-      <ReplaceDialog doc={replacing} onClose={() => setReplacing(null)} onDone={onChange} />
+      <ReplaceDialog doc={replacing} maxMb={maxMb} onClose={() => setReplacing(null)} onDone={onChange} />
     </div>
   );
 }
 
-function ReplaceDialog({ doc, onClose, onDone }: { doc: AppDocument | null; onClose: () => void; onDone: () => void }) {
+function ReplaceDialog({ doc, maxMb, onClose, onDone }: { doc: AppDocument | null; maxMb: number | undefined; onClose: () => void; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [reason, setReason] = useState("Updated document");
   const [busy, setBusy] = useState(false);
@@ -181,10 +184,11 @@ function ReplaceDialog({ doc, onClose, onDone }: { doc: AppDocument | null; onCl
           <DialogDescription>Upload a new version of {doc?.current_version?.original_filename}. The previous version is retained.</DialogDescription>
         </DialogHeader>
         <Input type="file" accept={ACCEPT} onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        {tooLarge(file, maxMb) && <p className="text-xs font-medium text-destructive">This file is over the {maxMb} MB limit. Choose a smaller one.</p>}
         <Field label="Reason"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={!file} loading={busy}>Upload replacement</Button>
+          <Button onClick={submit} disabled={!file || tooLarge(file, maxMb)} loading={busy}>Upload replacement</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

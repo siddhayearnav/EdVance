@@ -13,7 +13,7 @@ from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.documents.router import router as documents_router
 from app.eligibility.router import router as eligibility_router
-from app.mail.sender import email_sender
+from app.mail.sender import deliver_before_responding, delivers_in_request, email_sender
 from app.managers.router import router as managers_router
 from app.notifications.router import router as notifications_router
 from app.quality_check.router import router as qc_router
@@ -53,6 +53,20 @@ async def security_headers(request, call_next):
     if request.url.path.startswith("/api/") and "Cache-Control" not in response.headers:
         response.headers["Cache-Control"] = "no-store"
     return response
+
+
+if settings.serverless:
+    from vercel.headers import set_headers
+
+    @app.middleware("http")
+    async def serverless_request(request, call_next):
+        set_headers(request.headers)  # carries the short-lived token that document storage signs in with
+        response = await call_next(request)
+        # Nothing runs once the response is sent, so email queued by this request goes out first.
+        # /forgot-password sends its own, in constant time.
+        if request.method != "GET" and delivers_in_request() and request.url.path != "/api/auth/forgot-password":
+            await deliver_before_responding()
+        return response
 
 
 # Outermost, so an oversized body is refused before anything reads it

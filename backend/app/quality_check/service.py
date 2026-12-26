@@ -8,6 +8,7 @@ every document (OCR -> classification -> extraction), runs the application-level
 from __future__ import annotations
 
 import logging
+import time
 import traceback
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -288,6 +289,7 @@ def run_quality_check(report_id: str, force_document_ids: list[str] | None = Non
 def _run(report_id: str, force: set[str]) -> str:
     settings = get_settings()
     storage = get_storage()
+    stop_at = time.monotonic() + settings.qc_request_budget_seconds if settings.serverless else None
     with SessionLocal() as db:
         report = db.get(QualityCheckReport, uuid.UUID(report_id))
         if report is None or not report.is_current or report.status != QCStatus.PROCESSING.value:
@@ -307,6 +309,9 @@ def _run(report_id: str, force: set[str]) -> str:
             unreadable = verified and version.processing_status == "failed"  # reading it again would only fail again
             needs = (version.processing_status != "done" and not unreadable) or str(doc.id) in force
             if needs:
+                if stop_at is not None and time.monotonic() > stop_at:
+                    # Documents already read are kept, so running the check again continues from here
+                    raise TimeoutError("The documents took too long to read in one go. Run the quality check again to continue.")
                 version.processing_status = "processing"
                 doc.status = "PROCESSING"
                 db.commit()

@@ -486,19 +486,12 @@ def audit_logs(action: str | None = None, entity_type: str | None = None, entity
 # ------------------------------------------------------------------ system monitoring
 
 
-@router.get("/system/health")
-def system_health(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    settings = get_settings()
-    out: dict[str, Any] = {"checked_at": datetime.now(timezone.utc).isoformat(), "environment": settings.environment, "qc_execution_mode": settings.qc_execution_mode}
-    try:
-        db.execute(text("SELECT 1"))
-        out["database"] = {"status": "ok", "size": db.scalar(text("SELECT pg_size_pretty(pg_database_size(current_database()))"))}
-    except Exception as e:  # pragma: no cover
-        out["database"] = {"status": "error", "error": str(e)}
+def _queue_health(redis_url: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     try:
         import redis
 
-        r = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
+        r = redis.Redis.from_url(redis_url, socket_connect_timeout=1, socket_timeout=1)
         r.ping()
         out["redis"] = {"status": "ok", "queue_length": r.llen("qc")}
     except Exception as e:
@@ -510,6 +503,21 @@ def system_health(admin: User = Depends(require_admin), db: Session = Depends(ge
         out["workers"] = {"status": "ok" if replies else "none_responding", "count": len(replies), "names": [list(r.keys())[0] for r in replies]}
     except Exception as e:
         out["workers"] = {"status": "error", "error": str(e)[:200]}
+    return out
+
+
+@router.get("/system/health")
+def system_health(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    settings = get_settings()
+    out: dict[str, Any] = {"checked_at": datetime.now(timezone.utc).isoformat(), "environment": settings.environment, "qc_execution_mode": settings.qc_execution_mode}
+    try:
+        db.execute(text("SELECT 1"))
+        out["database"] = {"status": "ok", "size": db.scalar(text("SELECT pg_size_pretty(pg_database_size(current_database()))"))}
+    except Exception as e:  # pragma: no cover
+        out["database"] = {"status": "error", "error": str(e)}
+    out["redis"] = out["workers"] = {"status": "not_used"}
+    if settings.qc_execution_mode == "celery":
+        out.update(_queue_health(settings.redis_url))
     tess = shutil.which(settings.tesseract_cmd or "tesseract")
     if tess:
         try:
