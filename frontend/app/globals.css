@@ -1,22 +1,26 @@
 @import "tailwindcss";
 
 /*
- * EdVance design tokens, from the "EdVance App" Figma Make design:
- * deep navy canvas, slate panels, warm brass accent, DM Sans body and Manrope display type.
+ * EdVance design tokens: pine green structure, sage and white surfaces, one apricot accent,
+ * Hanken Grotesk throughout. Apricot marks the one thing to do next, so use it sparingly.
  * The semantic names (card, muted, primary...) are kept so every screen picks the palette up.
  */
 :root {
-  /* Figma palette */
-  --canvas: #111923;
-  --rail: #0c131d;
-  --panel: #192432;
-  --raised: #202e3e;
-  --control: #536479;
-  --line: #344355;
-  --ink: #f0f3f7;
-  --soft: #b9c5d3;
-  --brass: #dfc491;
-  --brass-hover: #ecd5a9;
+  /* Palette */
+  --deep: #0b2e28;
+  --pine: #12433a;
+  --pine-hover: #1b5548;
+  --sage: #b8d0c5;
+  --apricot: #f2c48d;
+  --apricot-hover: #f6d3a8;
+
+  --canvas: #e9eeea;
+  --panel: #ffffff;
+  --raised: #eef3f0;
+  --control: #7a8c85;
+  --line: #c9d4ce;
+  --ink: #13201d;
+  --soft: #4c5c57;
 
   /* Semantic mapping */
   --background: var(--canvas);
@@ -27,42 +31,46 @@
   --muted-foreground: var(--soft);
   --border: var(--line);
   --input: var(--control);
-  --ring: var(--brass);
-  --primary: var(--brass);
-  --primary-foreground: var(--rail);
+  --ring: var(--pine);
+  --primary: var(--pine);
+  --primary-hover: var(--pine-hover);
+  --primary-foreground: #ffffff;
   --accent: var(--raised);
-  --accent-foreground: var(--brass);
+  --accent-foreground: var(--pine);
   --secondary: var(--raised);
   --secondary-foreground: var(--ink);
-  --destructive: #eda39b;
-  --destructive-foreground: var(--rail);
+  --destructive: #9b2c22;
+  --destructive-foreground: #ffffff;
 
-  /* Status tones: a light text colour on a dark "well" */
-  --success: #bad7c3;
-  --success-well: #243b37;
-  --warning: #eccea4;
-  --warning-well: #403429;
-  --danger: #eda39b;
-  --danger-well: #432a2c;
-  --info: #b3cbe8;
-  --info-well: #22344b;
-  --purple: #cfc2ea;
-  --purple-well: #2f2b45;
+  /* Status tones: dark text on a pale "well" */
+  --success: #1c5c3f;
+  --success-well: #d9eadf;
+  --warning: #7a4a0c;
+  --warning-well: #fbe6cb;
+  --danger: #9b2c22;
+  --danger-well: #f8ddd8;
+  --info: #28527a;
+  --info-well: #dbe7f2;
+  --purple: #5a4586;
+  --purple-well: #e8e1f3;
 
-  --radius: 0.625rem;
+  --radius: 0.5rem;
 }
 
 @theme inline {
   --color-canvas: var(--canvas);
-  --color-rail: var(--rail);
+  --color-deep: var(--deep);
+  --color-pine: var(--pine);
+  --color-pine-hover: var(--pine-hover);
+  --color-sage: var(--sage);
+  --color-apricot: var(--apricot);
+  --color-apricot-hover: var(--apricot-hover);
   --color-panel: var(--panel);
   --color-raised: var(--raised);
   --color-control: var(--control);
   --color-line: var(--line);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
-  --color-brass: var(--brass);
-  --color-brass-hover: var(--brass-hover);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -74,6 +82,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -97,14 +106,13 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-manrope), "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-hanken), "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -122,8 +130,7 @@
 
   h1,
   h2 {
-    font-family: var(--font-display);
-    letter-spacing: -0.04em;
+    letter-spacing: -0.03em;
   }
 
   button:not(:disabled) {
@@ -131,8 +138,13 @@
   }
 
   :where(a, button, input, select, textarea, summary, [role="button"], [role="tab"]):focus-visible {
-    outline: 2px solid var(--brass);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+
+  /* On pine the ring has to be light */
+  :where(.on-pine) :where(a, button):focus-visible {
+    outline-color: var(--apricot);
   }
 
   @media (prefers-reduced-motion: reduce) {

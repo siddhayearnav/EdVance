@@ -201,7 +201,7 @@ export default function ApplicationForm() {
               <li key={label}>
                 <button type="button" onClick={() => num < step && go(num)} disabled={num >= step}
                   className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", num === step ? "bg-accent font-medium text-primary" : done ? "text-foreground hover:bg-muted" : "text-muted-foreground")}>
-                  <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border text-[10px]", done ? "border-primary bg-brass text-rail" : num === step ? "border-primary text-primary" : "")}>
+                  <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border text-[10px]", done ? "border-primary bg-primary text-primary-foreground" : num === step ? "border-primary text-primary" : "")}>
                     {done ? <Check className="size-3" /> : num}
                   </span>
                   <span className="truncate">{label}</span>

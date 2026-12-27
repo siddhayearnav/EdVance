@@ -22,7 +22,7 @@ export default function MyApplications() {
             <TableBody>
               {data.items.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="font-medium">{a.reference_no}</TableCell>
+                  <TableCell className="font-medium whitespace-nowrap">{a.reference_no}</TableCell>
                   <TableCell><div className="max-w-[280px] truncate">{a.course_name || "—"}</div><div className="text-xs text-muted-foreground">{a.institution_name}</div></TableCell>
                   <TableCell className="tabular">{money(a.requested_amount)}</TableCell>
                   <TableCell><AppStatusBadge status={a.status} /></TableCell>

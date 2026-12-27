@@ -31,10 +31,10 @@ export default function ForgotPasswordPage() {
   const Icon = sentTo ? MailCheck : KeyRound;
   return (
     <div>
-      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-line bg-raised text-brass"><Icon className="size-5" /></div>
+      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-line bg-raised text-primary"><Icon className="size-5" /></div>
       {sentTo ? (
         <div role="status">
-          <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">Check your email</h2>
+          <h2 className="text-4xl font-semibold tracking-[-.03em]">Check your email</h2>
           <p className="mt-2 text-muted-foreground">
             If a student account uses <strong className="break-words text-foreground">{sentTo}</strong>, a reset link is on its way. It can take a few minutes, so check your spam folder too.
           </p>
@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
         </div>
       ) : (
         <>
-          <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">Forgot your password?</h2>
+          <h2 className="text-4xl font-semibold tracking-[-.03em]">Forgot your password?</h2>
           <p className="mt-2 text-muted-foreground">Enter the email you signed up with and we will send you a link to choose a new one.</p>
           <form onSubmit={submit} className="mt-7 space-y-4">
             <ErrorText>{error}</ErrorText>
@@ -54,7 +54,7 @@ export default function ForgotPasswordPage() {
         </>
       )}
       <p className="mt-5 text-center text-sm text-muted-foreground">
-        <Link href="/login" className="font-bold text-brass hover:underline">Back to sign in</Link>
+        <Link href="/login" className="font-semibold text-primary hover:underline">Back to sign in</Link>
       </p>
       <p className="mt-5 rounded-lg border border-line bg-raised p-3.5 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">Loan managers and administrators:</strong> ask an administrator to reset your password.</p>
     </div>

@@ -56,16 +56,16 @@ export default function ResetPasswordPage() {
   if (token === undefined) return null; // the address is only readable in the browser
   return (
     <div>
-      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-line bg-raised text-brass"><LockKeyhole className="size-5" /></div>
+      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-line bg-raised text-primary"><LockKeyhole className="size-5" /></div>
       {!token || refused ? (
         <div role="alert">
-          <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">This link no longer works</h2>
+          <h2 className="text-4xl font-semibold tracking-[-.03em]">This link no longer works</h2>
           <p className="mt-2 text-muted-foreground">Reset links work once and expire after a while. Request a new one to continue.</p>
           <Button asChild size="lg" className="mt-7 w-full"><Link href="/forgot-password">Request a new link</Link></Button>
         </div>
       ) : (
         <>
-          <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">Choose a new password</h2>
+          <h2 className="text-4xl font-semibold tracking-[-.03em]">Choose a new password</h2>
           <p className="mt-2 text-muted-foreground">You will be signed out on every device.</p>
           <form onSubmit={submit} className="mt-7 space-y-4">
             <ErrorText>{error}</ErrorText>
@@ -80,7 +80,7 @@ export default function ResetPasswordPage() {
         </>
       )}
       <p className="mt-5 text-center text-sm text-muted-foreground">
-        <Link href="/login" className="font-bold text-brass hover:underline">Back to sign in</Link>
+        <Link href="/login" className="font-semibold text-primary hover:underline">Back to sign in</Link>
       </p>
     </div>
   );

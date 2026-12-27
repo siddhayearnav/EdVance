@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Activity, BarChart3, Bell, BookCheck, ClipboardCheck, ClipboardList, FileCheck2, FileText, Gavel, LayoutDashboard, ListChecks, LogOut,
-  ChevronDown, ChevronRight, Menu, Package, ScrollText, Settings2, ShieldCheck, UserCog, Users, UserRound, Workflow, Scale, Inbox,
+  ChevronDown, ChevronRight, Menu, Package, ScrollText, Settings2, UserCog, Users, UserRound, Workflow, Scale, Inbox,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -83,7 +83,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
     <nav aria-label={WORKSPACE_LABEL[role]} className="flex flex-1 flex-col gap-6 overflow-y-auto">
       {NAV[role].map((group, i) => (
         <div key={i} className="space-y-1">
-          <p className="mb-3 px-3 text-xs font-bold uppercase tracking-[.14em] text-muted-foreground">{group.section ?? "Workspace"}</p>
+          {group.section && <p className="mb-2 px-3.5 text-[13px] text-sage">{group.section}</p>}
           {group.items.map((item) => {
             const active = isActive(path, item);
             return (
@@ -93,13 +93,12 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center gap-2.5 rounded-[9px] border px-3 text-left text-sm font-bold transition-colors",
-                  active ? "border-line bg-raised text-brass" : "border-transparent text-muted-foreground hover:bg-panel hover:text-foreground",
+                  "flex min-h-11 items-center gap-2.5 rounded-md px-3.5 text-left text-[15px] font-semibold transition-colors",
+                  active ? "bg-white text-pine" : "text-[#e2ede7] hover:bg-pine-hover",
                 )}
               >
                 <item.icon className="size-[18px] shrink-0" />
                 <span className="truncate">{item.label}</span>
-                {active && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-brass" />}
               </Link>
             );
           })}
@@ -111,19 +110,12 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 
 function Sidebar({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   return (
-    <div className="flex h-full flex-col bg-rail px-4 py-5 lg:px-5 lg:py-7">
-      <div className="mb-10 px-2 lg:px-3">
-        <Link href={homeFor(role)} onClick={onNavigate}><Logo /></Link>
+    <div className="flex h-full flex-col on-pine bg-pine px-4 py-6 text-white">
+      <div className="mb-8 px-3.5">
+        <Link href={homeFor(role)} onClick={onNavigate}><Logo light /></Link>
       </div>
       <SidebarNav role={role} onNavigate={onNavigate} />
-      <div className="mt-6">
-        <div className="mb-4 rounded-xl border border-line bg-panel p-4">
-          <div className="mb-3 grid size-8 place-items-center rounded-lg bg-raised text-muted-foreground"><ShieldCheck className="size-[18px]" /></div>
-          <p className="text-sm font-bold">Human in the loop</p>
-          <p className="mt-1 text-sm leading-snug text-muted-foreground">Automated checks assist staff. A QC pass is never a loan approval.</p>
-        </div>
-        <p className="px-1 text-xs text-muted-foreground">EdVance · {ROLE_LABEL[role]} workspace</p>
-      </div>
+      <p className="mt-6 px-3.5 text-sm leading-snug text-sage">Automated checks assist staff. A QC pass is never a loan approval.</p>
     </div>
   );
 }
@@ -161,32 +153,32 @@ export function AppShell({ role, children }: { role: Role; children: React.React
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
-      <aside className="hidden border-r border-line bg-rail lg:block">
+      <aside className="hidden bg-pine lg:block">
         <div className="sticky top-0 h-dvh"><Sidebar role={role} /></div>
       </aside>
       <Sheet open={open} onOpenChange={setOpen}>
         <Sidebar role={role} onNavigate={() => setOpen(false)} />
       </Sheet>
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex min-h-[69px] items-center justify-between gap-2 border-b border-line bg-panel px-4 sm:px-8">
+        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-2 border-b border-line bg-canvas px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <Button variant="ghost" size="icon" className="text-muted-foreground lg:hidden" onClick={() => setOpen(true)} aria-label="Open navigation">
               <Menu />
             </Button>
             <span className="hidden text-muted-foreground sm:inline">{WORKSPACE_LABEL[role]}</span>
             <ChevronRight className="hidden size-3.5 text-muted-foreground sm:block" />
-            <span className="truncate font-bold">{currentLabel(role, path)}</span>
+            <span className="truncate font-semibold">{currentLabel(role, path)}</span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <Link href={notifHref} className="relative grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-raised" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+            <Link href={notifHref} className="relative grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-line/60" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
               <Bell className="size-[19px]" />
-              {unread > 0 && <span className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full border border-panel bg-brass px-1 text-[10px] font-bold text-rail">{unread > 9 ? "9+" : unread}</span>}
+              {unread > 0 && <span className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-apricot px-1 text-[11px] font-semibold text-deep">{unread > 9 ? "9+" : unread}</span>}
             </Link>
             <div className="h-7 border-l border-line" />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex min-h-11 items-center gap-2 rounded-lg px-1.5 text-sm font-bold hover:bg-raised" aria-label={`${user.full_name}, account options`}>
-                  <span className="grid size-8 place-items-center rounded-full border border-line bg-raised text-xs font-bold text-brass">{initials}</span>
+                <button className="flex min-h-11 items-center gap-2 rounded-lg px-1.5 text-sm font-semibold hover:bg-line/60" aria-label={`${user.full_name}, account options`}>
+                  <span className="grid size-8 place-items-center rounded-full bg-pine text-xs font-semibold text-white">{initials}</span>
                   <span className="hidden text-left sm:block">
                     <span className="block max-w-[180px] truncate leading-tight">{user.full_name}</span>
                     <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABEL[role]}</span>

@@ -45,7 +45,7 @@ export default function RegisterPage() {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="mb-2">
-        <h2 className="font-display text-4xl font-extrabold tracking-[-.06em]">Create your account</h2>
+        <h2 className="text-4xl font-semibold tracking-[-.03em]">Create your account</h2>
         <p className="mt-2 text-muted-foreground">Apply for an education loan and track it online.</p>
       </div>
       <ErrorText>{error}</ErrorText>
@@ -66,7 +66,7 @@ export default function RegisterPage() {
       </Field>
       <Button type="submit" size="lg" className="mt-2 w-full" loading={busy}>Create account</Button>
       <p className="text-center text-sm text-muted-foreground">
-        Already registered? <Link href="/login" className="font-bold text-brass hover:underline">Sign in</Link>
+        Already registered? <Link href="/login" className="font-semibold text-primary hover:underline">Sign in</Link>
       </p>
     </form>
   );
